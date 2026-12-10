@@ -27,7 +27,7 @@ frappe.ui.form.on('Apps', {
 								? `${__('Version')}: ${frappe.utils.escape_html(meta.version)}`
 								: '',
 							meta.frappe_spec
-								? `${__('Frappe requirement')}: ${frappe.utils.escape_html(meta.frappe_spec)}`
+								? `${__('Framework requirement')}: ${frappe.utils.escape_html(meta.frappe_spec)}`
 								: '',
 							meta.commit ? `${__('Commit')}: ${meta.commit.slice(0, 12)}` : '',
 						]

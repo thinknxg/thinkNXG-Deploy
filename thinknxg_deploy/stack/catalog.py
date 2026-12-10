@@ -19,7 +19,7 @@ DEFAULT_FRAMEWORK_VERSION = "version-16"
 # Reference: frappe_docker docker-bake.hcl / compose overrides for each major.
 FRAMEWORK_VERSIONS: dict[str, dict] = {
 	"version-16": {
-		"version": "Frappe Version 16",
+		"version": "thinkNXG Version 16",
 		"scrubbed_version": "version-16",
 		"major": 16,
 		"enabled": 1,
@@ -36,11 +36,11 @@ FRAMEWORK_VERSIONS: dict[str, dict] = {
 		"frappe_docker_repo": "https://github.com/frappe/frappe_docker",
 		# frappe_docker `main` serves v16 (see its repository versioning policy).
 		"frappe_docker_ref": "main",
-		"badge_image": "/assets/thinknxg_deploy/images/frappe-version-16.svg",
-		"description": "Frappe Framework v16 stack (Python 3.14, Node 24, MariaDB 11.8).",
+		"badge_image": "/assets/thinknxg_deploy/images/thinknxg-version-16.svg",
+		"description": "thinkNXG Framework v16 stack (Python 3.14, Node 24, MariaDB 11.8).",
 	},
 	"version-15": {
-		"version": "Frappe Version 15",
+		"version": "thinkNXG Version 15",
 		"scrubbed_version": "version-15",
 		"major": 15,
 		"enabled": 1,
@@ -56,15 +56,15 @@ FRAMEWORK_VERSIONS: dict[str, dict] = {
 		"redis_image": "redis:6.2-alpine",
 		"frappe_docker_repo": "https://github.com/frappe/frappe_docker",
 		"frappe_docker_ref": "version-15",
-		"badge_image": "/assets/thinknxg_deploy/images/frappe-version-15.svg",
-		"description": "Frappe Framework v15 stack (legacy, kept for existing deployments).",
+		"badge_image": "/assets/thinknxg_deploy/images/thinknxg-version-15.svg",
+		"description": "thinkNXG Framework v15 stack (legacy, kept for existing deployments).",
 	},
 }
 
 # Application categories shown in the UI. They describe *who maintains* an app
 # for display purposes only; they never gate installation.
 CATEGORY_FRAMEWORK = "Framework"
-CATEGORY_FRAPPE = "Frappe Official"
+CATEGORY_FRAPPE = "Upstream"
 CATEGORY_THINKNXG = "thinkNXG"
 CATEGORY_THIRD_PARTY = "Third Party"
 CATEGORY_CUSTOM = "Custom"
@@ -88,7 +88,7 @@ DEFAULT_APP_SOURCES: list[dict] = [
 		"refs": {"version-16": "version-16", "version-15": "version-15"},
 		"required_apps": [],
 		"order": 0,
-		"is_default_framework": 1,
+		"is_default_framework": 0,
 	},
 	{
 		"name": "thinkNXG",
@@ -99,7 +99,7 @@ DEFAULT_APP_SOURCES: list[dict] = [
 		"refs": {"version-16": "version-16"},
 		"required_apps": [],
 		"order": 0,
-		"is_default_framework": 0,
+		"is_default_framework": 1,
 	},
 	{
 		"name": "ERPNext",

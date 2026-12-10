@@ -239,3 +239,57 @@ class QueryArgumentTests(unittest.TestCase):
 				if pattern.search(line):
 					offenders.append(f"{path.relative_to(app_root)}:{number}")
 		self.assertEqual(offenders, [])
+
+
+class BrandingTests(unittest.TestCase):
+	"""User-facing text says thinkNXG / thinkNXG ERP, not Frappe / ERPNext.
+
+	Allowed: the upstream catalog entries (the real upstream projects and their
+	publisher), internal record IDs and HTTP header names.
+	"""
+
+	ALLOWED = (
+		"X-Frappe-CSRF-Token",
+		'"name": "Add Frappe Apps"',
+		'"step": "Add Frappe Apps"',
+	)
+	ALLOWED_PY_STRINGS = frozenset({"Frappe", "ERPNext", "Frappe Technologies"})
+
+	def test_no_frappe_or_erpnext_in_visible_text(self):
+		import ast
+		import re
+		from pathlib import Path
+
+		app_root = Path(__file__).resolve().parents[1]
+		word = re.compile(r"\b(Frappe|ERPNext)\b")
+		offenders = []
+		for path in app_root.rglob("*"):
+			if not path.is_file() or "tests" in path.parts or "__pycache__" in path.parts:
+				continue
+			rel = path.relative_to(app_root)
+			if path.suffix in (".html", ".js", ".json", ".svg"):
+				if path.name.startswith("frappe-version-") or "fixtures" in path.parts:
+					continue  # superseded badges kept for old links; fixtures hold record data
+				for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+					if word.search(line) and not any(a in line for a in self.ALLOWED):
+						offenders.append(f"{rel}:{number}: {line.strip()[:100]}")
+			elif path.suffix == ".py" and "patches" not in path.parts:
+				tree = ast.parse(path.read_text())
+				docstrings = {
+					id(node.body[0].value)
+					for node in ast.walk(tree)
+					if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+					and node.body
+					and isinstance(node.body[0], ast.Expr)
+					and isinstance(node.body[0].value, ast.Constant)
+				}
+				for node in ast.walk(tree):
+					if (
+						isinstance(node, ast.Constant)
+						and isinstance(node.value, str)
+						and id(node) not in docstrings
+						and word.search(node.value)
+						and node.value not in self.ALLOWED_PY_STRINGS
+					):
+						offenders.append(f"{rel}:{node.lineno}: {node.value[:100]}")
+		self.assertEqual(offenders, [])

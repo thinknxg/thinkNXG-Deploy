@@ -48,14 +48,14 @@
 			"fieldname": "frappe_version",
 			"fieldtype": "Link",
 			"in_list_view": 1,
-			"label": "Frappe Version",
+			"label": "thinkNXG Version",
 			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
 			"options": "App Version",
 			"reqd": 1
 		},
 		{
-			"default": "Frappe",
-			"description": "Frappe upstream, thinkNXG or any other framework fork",
+			"default": "thinkNXG",
+			"description": "thinkNXG Framework, the upstream framework or any other fork",
 			"fieldname": "framework_app",
 			"fieldtype": "Link",
 			"label": "Framework Source",

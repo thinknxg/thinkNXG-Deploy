@@ -1,4 +1,4 @@
-frappe.ui.form.on('Frappe Site', {
+frappe.ui.form.on('thinkNXG Site', {
 	refresh(frm) {
 		if (frm.doc.status === 'Not Deployed') {
 			frm
@@ -179,7 +179,7 @@ function add_maintenance_buttons(frm) {
 			() =>
 				frappe
 					.xcall(
-						'thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.rebuild_custom_image_for_site',
+						'thinknxg_deploy.thinknxg_deploy.doctype.thinknxg_site.thinknxg_site.rebuild_custom_image_for_site',
 						{ site_name: frm.doc.name },
 					)
 					.then((r) => {

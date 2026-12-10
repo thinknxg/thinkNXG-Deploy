@@ -28,7 +28,7 @@
                     <a :href="`https://${site.site_url}`" target="_blank" rel="noopener"
                         class="text-base font-semibold text-gray-900 hover:underline" x-text="site.site_url"></a>
                     <p class="text-xs text-gray-500 mt-1"
-                        x-text="`${site.version_label || site.frappe_version || ''} · ${site.framework_app || 'Frappe'} ${site.framework_version_installed || ''} · ${site.server_name}`"></p>
+                        x-text="`${site.version_label || site.frappe_version || ''} · ${site.framework_app || 'thinkNXG'} ${site.framework_version_installed || ''} · ${site.server_name}`"></p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="text-xs px-2 py-1 rounded-full" :class="statusClass(site.status)" x-text="site.status"></span>

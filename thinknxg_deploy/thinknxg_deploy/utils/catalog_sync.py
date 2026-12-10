@@ -38,6 +38,9 @@ from thinknxg_deploy.thinknxg_deploy.utils import sources
 MAX_WORKERS = 6
 DOCTYPE = "App Catalog Source"
 
+# Status of a repository without an app (website, mobile app, docs).
+NOT_AN_APP = "Not an App"
+
 
 def spec_of(doc) -> discovery.CatalogSourceSpec:
 	return discovery.CatalogSourceSpec(
@@ -191,7 +194,7 @@ def _import(doc, repos, token, client) -> list[dict]:
 			rows.append(_row(info, "Error", repo_url=repo.url, message=error))
 			continue
 		if not meta.is_frappe_app:
-			rows.append(_row(info, "Not a Frappe App", repo_url=repo.url, branch=branch))
+			rows.append(_row(info, NOT_AN_APP, repo_url=repo.url, branch=branch))
 			continue
 		current = existing.get(repo.url.lower())
 		try:

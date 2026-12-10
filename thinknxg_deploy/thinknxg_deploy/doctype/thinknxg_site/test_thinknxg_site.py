@@ -11,9 +11,9 @@ EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
 IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
 
 
-class IntegrationTestFrappeSite(IntegrationTestCase):
+class IntegrationTestThinkNXGSite(IntegrationTestCase):
 	"""
-	Integration tests for FrappeSite.
+	Integration tests for thinkNXGSite.
 	Use this class for testing interactions between multiple components.
 	"""
 

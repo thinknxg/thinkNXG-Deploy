@@ -2,7 +2,7 @@
 	"action": "Create Entry",
 	"action_label": "Add a Server",
 	"creation": "2025-08-24 20:42:46.109952",
-	"description": "Add your server details including the IP address, SSH user credentials, and Traefik configuration.\nThis server will be used to host and manage your self-hosted Frappe applications, both public and private.\n\nOnce added, you can prepare the server (install Docker and Docker Compose), deploy Traefik for routing and SSL management, and then use this server to deploy benches and sites directly from your Frappe app",
+	"description": "Add your server details including the IP address, SSH user credentials, and Traefik configuration.\nThis server will be used to host and manage your self-hosted thinkNXG applications, both public and private.\n\nOnce added, you can prepare the server (install Docker and Docker Compose), deploy Traefik for routing and SSL management, and then use this server to deploy benches and sites directly from thinkNXG Deploy",
 	"docstatus": 0,
 	"doctype": "Onboarding Step",
 	"idx": 0,

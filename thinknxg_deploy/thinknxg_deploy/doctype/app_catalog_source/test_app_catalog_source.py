@@ -62,7 +62,7 @@ class IntegrationTestAppCatalogSource(IntegrationTestCase):
 		):
 			result = catalog_sync.sync_source(source.name, client=FakeClient(), fetch=fake_fetch)
 		self.assertTrue(result["ok"])
-		self.assertEqual(result["counts"], {"Imported": 1, "Not a Frappe App": 1})
+		self.assertEqual(result["counts"], {"Imported": 1, "Not an App": 1})
 		app = frappe.get_doc("Apps", {"catalog_source": source.name})
 		self.assertEqual((app.scrubbed_name, app.branch, app.is_public), ("acme_tools", "version-16", 1))
 
@@ -72,7 +72,7 @@ class IntegrationTestAppCatalogSource(IntegrationTestCase):
 			patch("thinknxg_deploy.stack.gitrepo._check_host_allowed"),
 		):
 			result = catalog_sync.sync_source(source.name, client=FakeClient(), fetch=fake_fetch)
-		self.assertEqual(result["counts"], {"Updated": 1, "Not a Frappe App": 1})
+		self.assertEqual(result["counts"], {"Updated": 1, "Not an App": 1})
 		self.assertEqual(frappe.db.get_value("Apps", app.name, "branch"), "main")
 
 	def test_thinknxg_source_is_seeded(self):

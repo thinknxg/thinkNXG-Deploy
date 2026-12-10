@@ -20,10 +20,10 @@ def add_user_role(doc, event=None):
 
 @frappe.whitelist()
 def get_admin_password(site_name):
-	if not frappe.has_permission("Frappe Site", "read", site_name):
+	if not frappe.has_permission("thinkNXG Site", "read", site_name):
 		frappe.throw(
-			frappe._("You do not have permission to access this Frappe Site"), frappe.PermissionError
+			frappe._("You do not have permission to access this thinkNXG Site"), frappe.PermissionError
 		)
 
-	site = frappe.get_cached_doc("Frappe Site", site_name)
+	site = frappe.get_cached_doc("thinkNXG Site", site_name)
 	return site.get_password("admin_password")

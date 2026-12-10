@@ -1,7 +1,7 @@
 app_name = "thinknxg_deploy"
 app_title = "thinkNXG"
 app_publisher = "thinkNXG Technologies"
-app_description = "thinkNXG Frappe & ERPNext Deployment Manager"
+app_description = "thinkNXG & thinkNXG ERP Deployment Manager"
 app_email = "sales@kreatao.com"
 app_license = "mit"
 
@@ -28,7 +28,7 @@ fixtures = [
 	{"dt": "Role", "filters": {"name": ("in", ("thinkNXG Deploy User",))}},
 	{
 		"dt": "Custom DocPerm",
-		"filters": {"parent": ("in", ("Frappe Site", "Server", "Apps", "Custom Image", "Ansible Log"))},
+		"filters": {"parent": ("in", ("thinkNXG Site", "Server", "Apps", "Custom Image", "Ansible Log"))},
 	},
 ]
 

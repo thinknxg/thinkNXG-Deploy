@@ -25,8 +25,8 @@
     <!-- Framework source -->
     <div class="mb-6">
         <label class="block text-sm font-medium mb-2 text-gray-900">Framework Source</label>
-        <p class="text-xs text-gray-500 mb-3">The framework every app runs on. thinkNXG Framework and other forks
-            replace the Frappe Framework; ERPNext and other apps install on top of either.</p>
+        <p class="text-xs text-gray-500 mb-3">The framework every app runs on. thinkNXG Framework is the default; thinkNXG ERP and
+            other apps install on top of the framework you choose.</p>
         <div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));">
             <template x-for="fw in frameworks" :key="fw.name">
                 <button type="button" @click="selectFramework(fw.name)" :class="frameworkApp === fw.name
@@ -256,7 +256,7 @@
 
                 <div class="mb-6">
                     <label class="flex items-center gap-2 text-sm text-gray-900">
-                        <input type="checkbox" x-model="form.isFramework"> This is a fork of the Frappe Framework
+                        <input type="checkbox" x-model="form.isFramework"> This repository is the framework itself (a framework fork)
                     </label>
                 </div>
 
@@ -278,7 +278,7 @@
         const emptyForm = () => ({ repoUrl: '', private: false, token: '', username: '', refType: 'Branch', ref: '', name: '', isFramework: false });
         const emptySsh = () => ({ ownKey: false, preparing: false, keyId: '', publicKey: '', fingerprint: '', privateKey: '', knownHosts: '', hostFingerprints: [], hostConfirmed: false, message: '' });
         const SSH_URL = /^(ssh:\/\/|[a-z_][a-z0-9_.-]*@[^:\/\s]+:)/i;
-        const CATEGORY_ORDER = ['Frappe Official', 'thinkNXG', 'Third Party', 'Custom'];
+        const CATEGORY_ORDER = ['thinkNXG', 'Upstream', 'Third Party', 'Custom'];
 
         return {
             versions: {{ frappe_versions | tojson }},

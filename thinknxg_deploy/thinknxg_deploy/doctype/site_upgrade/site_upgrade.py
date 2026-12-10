@@ -26,8 +26,8 @@ RUNNING = ("Queued", "Checking", "Backing Up", "Building Image", "Deploying", "M
 
 class SiteUpgrade(Document):
 	def validate(self):
-		site = frappe.get_doc("Frappe Site", self.site)
-		if not frappe.has_permission("Frappe Site", "write", site):
+		site = frappe.get_doc("thinkNXG Site", self.site)
+		if not frappe.has_permission("thinkNXG Site", "write", site):
 			frappe.throw(_("Not permitted to upgrade {0}.").format(self.site), frappe.PermissionError)
 		if site.docstatus != 1 or not (site.is_custom and site.custom_image):
 			frappe.throw(_("Only submitted sites deployed from a thinkNXG custom image can be upgraded."))
@@ -69,7 +69,7 @@ class SiteUpgrade(Document):
 	# ------------------------------------------------------------------
 
 	def _site(self):
-		return frappe.get_doc("Frappe Site", self.site)
+		return frappe.get_doc("thinkNXG Site", self.site)
 
 	def _old_image(self, site):
 		return frappe.get_doc("Custom Image", site.custom_image)
@@ -261,11 +261,11 @@ class SiteUpgrade(Document):
 			self.reload()
 			self._log(_("Upgrade failed: {0}").format(redact(str(exc))), "Failed")
 			self.db_set("finished_at", frappe.utils.now_datetime())
-			current = frappe.db.get_value("Frappe Site", self.site, "status")
+			current = frappe.db.get_value("thinkNXG Site", self.site, "status")
 			if current == "Upgrading":
-				frappe.db.set_value("Frappe Site", self.site, "status", "Failed")
+				frappe.db.set_value("thinkNXG Site", self.site, "status", "Failed")
 			else:
-				frappe.db.set_value("Frappe Site", self.site, "status", "Deployed")
+				frappe.db.set_value("thinkNXG Site", self.site, "status", "Deployed")
 			frappe.db.commit()
 			frappe.log_error(redact(frappe.get_traceback()), _("Site upgrade failed"))
 
@@ -306,7 +306,7 @@ class SiteUpgrade(Document):
 			"Rolled Back",
 		)
 		self.db_set("finished_at", frappe.utils.now_datetime())
-		frappe.db.set_value("Frappe Site", self.site, "status", "Deployed")
+		frappe.db.set_value("thinkNXG Site", self.site, "status", "Deployed")
 		frappe.db.commit()
 
 	@frappe.whitelist()

@@ -286,12 +286,12 @@ class CustomImage(Document):
 	def _update_linked_sites(self, build_status: str):
 		"""Move sites waiting for this image to the next state."""
 		for site in frappe.get_all(
-			"Frappe Site",
+			"thinkNXG Site",
 			filters={"custom_image": self.name, "status": ("in", ("Building", "Build Failed"))},
 			pluck="name",
 		):
 			frappe.db.set_value(
-				"Frappe Site",
+				"thinkNXG Site",
 				site,
 				"status",
 				"Ready To Deploy" if build_status == "Built" else "Build Failed",

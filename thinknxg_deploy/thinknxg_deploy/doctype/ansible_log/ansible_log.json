@@ -40,7 +40,7 @@
 			"fieldname": "bench_name",
 			"fieldtype": "Link",
 			"label": "Bench",
-			"options": "Frappe Site"
+			"options": "thinkNXG Site"
 		},
 		{
 			"fieldname": "status",

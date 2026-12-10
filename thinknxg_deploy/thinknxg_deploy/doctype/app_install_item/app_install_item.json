@@ -44,7 +44,7 @@
 		},
 		{
 			"allow_on_submit": 1,
-			"description": "Blank: use the app's reference for the selected Frappe version",
+			"description": "Blank: use the app's reference for the selected thinkNXG version",
 			"fieldname": "ref",
 			"fieldtype": "Data",
 			"in_list_view": 1,

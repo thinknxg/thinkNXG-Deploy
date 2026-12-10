@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="24" viewBox="0 0 184 24" role="img" aria-label="thinkNXG Version 16">
+  <title>thinkNXG Version 16</title>
+  <rect width="184" height="24" rx="6" fill="#111827"/>
+  <rect x="128" width="56" height="24" rx="6" fill="#0e7490"/>
+  <rect x="128" width="12" height="24" fill="#0e7490"/>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+    <text x="64" y="16" fill="#ffffff">thinkNXG Version</text>
+    <text x="156" y="16" fill="#ffffff">16</text>
+  </g>
+</svg>

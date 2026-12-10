@@ -35,8 +35,8 @@
 			"fieldtype": "Link",
 			"in_list_view": 1,
 			"label": "Site",
-			"link_filters": "[[\"Frappe Site\",\"docstatus\",\"=\",1]]",
-			"options": "Frappe Site",
+			"link_filters": "[[\"thinkNXG Site\",\"docstatus\",\"=\",1]]",
+			"options": "thinkNXG Site",
 			"reqd": 1
 		},
 		{
@@ -51,7 +51,7 @@
 			"description": "Blank: keep the site's current version",
 			"fieldname": "frappe_version",
 			"fieldtype": "Link",
-			"label": "Target Frappe Version",
+			"label": "Target thinkNXG Version",
 			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
 			"options": "App Version"
 		},
@@ -96,7 +96,7 @@
 		},
 		{
 			"default": "0",
-			"description": "Required to move a site to a different Frappe major version",
+			"description": "Required to move a site to a different thinkNXG major version",
 			"fieldname": "allow_major_upgrade",
 			"fieldtype": "Check",
 			"label": "Allow Major Version Change"

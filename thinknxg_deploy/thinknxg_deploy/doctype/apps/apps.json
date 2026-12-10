@@ -58,7 +58,7 @@
 			"label": "Application"
 		},
 		{
-			"description": "Display name, e.g. ERPNext",
+			"description": "Display name, e.g. thinkNXG ERP",
 			"fieldname": "app_name",
 			"fieldtype": "Data",
 			"in_list_view": 1,
@@ -80,7 +80,7 @@
 			"in_list_view": 1,
 			"in_standard_filter": 1,
 			"label": "Category",
-			"options": "Framework\nFrappe Official\nthinkNXG\nThird Party\nCustom",
+			"options": "Framework\nUpstream\nthinkNXG\nThird Party\nCustom",
 			"reqd": 1
 		},
 		{
@@ -118,7 +118,7 @@
 			"non_negative": 1
 		},
 		{
-			"description": "Repository provides the Frappe Framework (package 'frappe')",
+			"description": "Repository provides the framework itself (package 'frappe')",
 			"fieldname": "is_framework",
 			"fieldtype": "Check",
 			"label": "Framework Source",
@@ -129,7 +129,7 @@
 			"fieldname": "frappe",
 			"fieldtype": "Check",
 			"hidden": 1,
-			"label": "Frappe (legacy)"
+			"label": "Framework (legacy)"
 		},
 		{
 			"fieldname": "repository_section",
@@ -191,7 +191,7 @@
 		},
 		{
 			"collapsible": 1,
-			"description": "Branch or tag to use for each Frappe version. Falls back to the default branch / tag.",
+			"description": "Branch or tag to use for each thinkNXG version. Falls back to the default branch / tag.",
 			"fieldname": "versions_section",
 			"fieldtype": "Section Break",
 			"label": "Per-Version References"

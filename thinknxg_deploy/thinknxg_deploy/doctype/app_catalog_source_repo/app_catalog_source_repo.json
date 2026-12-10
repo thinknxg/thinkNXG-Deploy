@@ -24,7 +24,7 @@
 			"fieldname": "status",
 			"fieldtype": "Select",
 			"label": "Status",
-			"options": "Imported\nUpdated\nAlready in Catalog\nNot a Frappe App\nError",
+			"options": "Imported\nUpdated\nAlready in Catalog\nNot an App\nError",
 			"in_list_view": 1,
 			"read_only": 1,
 			"columns": 2

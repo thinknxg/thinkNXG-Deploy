@@ -92,7 +92,7 @@
 			"fieldname": "app_category",
 			"fieldtype": "Select",
 			"label": "Category for Imported Apps",
-			"options": "Frappe Official\nthinkNXG\nThird Party\nCustom",
+			"options": "Upstream\nthinkNXG\nThird Party\nCustom",
 			"default": "Third Party"
 		},
 		{

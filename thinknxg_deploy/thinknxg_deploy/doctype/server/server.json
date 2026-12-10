@@ -221,7 +221,7 @@
 			"link_fieldname": "server_name"
 		},
 		{
-			"link_doctype": "Frappe Site",
+			"link_doctype": "thinkNXG Site",
 			"link_fieldname": "server_name"
 		}
 	],

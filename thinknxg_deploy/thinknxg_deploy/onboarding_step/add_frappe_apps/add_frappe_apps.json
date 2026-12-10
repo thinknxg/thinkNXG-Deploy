@@ -1,8 +1,8 @@
 {
 	"action": "Create Entry",
-	"action_label": "Add Frappe Apps",
+	"action_label": "Add thinkNXG Apps",
 	"creation": "2025-08-24 21:27:14.340367",
-	"description": "Configure additional Frappe apps to be installed on your server. You can add official apps from the Frappe ecosystem or custom apps from GitHub repositories.",
+	"description": "Configure additional thinkNXG apps to be installed on your server. You can add apps from the thinkNXG catalog or custom apps from any Git repository.",
 	"docstatus": 0,
 	"doctype": "Onboarding Step",
 	"idx": 0,
@@ -17,6 +17,6 @@
 	"reference_document": "Apps",
 	"show_form_tour": 0,
 	"show_full_form": 0,
-	"title": "Add Frappe Apps",
+	"title": "Add thinkNXG Apps",
 	"validate_action": 1
 }

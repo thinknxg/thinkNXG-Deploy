@@ -14,7 +14,7 @@
 			"fieldname": "frappe_version",
 			"fieldtype": "Link",
 			"in_list_view": 1,
-			"label": "Frappe Version",
+			"label": "thinkNXG Version",
 			"options": "App Version",
 			"reqd": 1
 		},

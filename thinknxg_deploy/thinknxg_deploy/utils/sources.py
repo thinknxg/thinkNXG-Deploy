@@ -50,10 +50,10 @@ def get_version(name: str | None = None):
 	"""Return the App Version document (falls back to the default version)."""
 	name = name or get_default_version_name()
 	if not frappe.db.exists("App Version", name):
-		frappe.throw(_("Frappe version {0} is not configured.").format(name))
+		frappe.throw(_("thinkNXG version {0} is not configured.").format(name))
 	doc = frappe.get_cached_doc("App Version", name)
 	if not doc.enabled:
-		frappe.throw(_("Frappe version {0} is disabled.").format(doc.version))
+		frappe.throw(_("thinkNXG version {0} is disabled.").format(doc.version))
 	return doc
 
 
@@ -92,10 +92,16 @@ def get_default_version_name() -> str:
 	)
 
 
+# Framework source preselected for new sites and images, in order of preference.
+DEFAULT_FRAMEWORK_PREFERENCE = ("thinkNXG", "Frappe")
+
+
 def get_default_framework_app() -> str | None:
-	return frappe.db.get_value(
-		"Apps", {"is_framework": 1, "enabled": 1, "name": "Frappe"}
-	) or frappe.db.get_value("Apps", {"is_framework": 1, "enabled": 1}, "name", order_by="creation asc")
+	"""thinkNXG Framework when available, then upstream, then any other framework source."""
+	for name in DEFAULT_FRAMEWORK_PREFERENCE:
+		if frappe.db.get_value("Apps", {"is_framework": 1, "enabled": 1, "name": name}):
+			return name
+	return frappe.db.get_value("Apps", {"is_framework": 1, "enabled": 1}, "name", order_by="creation asc")
 
 
 # ---------------------------------------------------------------------------
@@ -221,7 +227,7 @@ def _store_validation(app_doc, meta: AppMetadata | None, error: str | None) -> N
 	else:
 		problems = []
 		if not meta.is_frappe_app:
-			problems.append(_("Repository does not contain a Frappe application."))
+			problems.append(_("Repository does not contain a thinkNXG application."))
 		values.update(
 			{
 				"validation_status": "Invalid" if problems else "Valid",

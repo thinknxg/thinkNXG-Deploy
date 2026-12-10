@@ -52,7 +52,7 @@ checklist on a **test server** before using a release in production.
 
 ## 4. Deploy
 
-1. Create a **Frappe Site** using the image from step 3 and submit it.
+1. Create a **thinkNXG Site** using the image from step 3 and submit it.
    Expect the site to come up behind Traefik and the apps to be installed
    (`bench --site <site> list-apps` in the backend container).
 2. **Back Up Now**; confirm the backup directory on the VM.

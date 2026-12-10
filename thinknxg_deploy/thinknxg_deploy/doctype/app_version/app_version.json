@@ -31,7 +31,7 @@
 	],
 	"fields": [
 		{
-			"description": "e.g. Frappe Version 16",
+			"description": "e.g. thinkNXG Version 16",
 			"fieldname": "version",
 			"fieldtype": "Data",
 			"in_list_view": 1,

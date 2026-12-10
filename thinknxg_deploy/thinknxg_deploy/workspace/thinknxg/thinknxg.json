@@ -41,7 +41,7 @@
 			"doc_view": "List",
 			"format": "{} Deployed",
 			"label": "Create New Site",
-			"link_to": "Frappe Site",
+			"link_to": "thinkNXG Site",
 			"stats_filter": "[]",
 			"type": "DocType"
 		},

@@ -35,7 +35,7 @@
 			"step": "Deploy Server"
 		}
 	],
-	"subtitle": "Deploy Frappe/ERPNext from zero to production in 4 simple steps",
-	"success_message": "\u2705 Deployment successful. The Frappe site has been provisioned and configured via thinkNXG. You can now access it using the specified domain",
-	"title": "Deploy Frappe/ERPNext Server"
+	"subtitle": "Deploy thinkNXG and thinkNXG ERP from zero to production in 4 simple steps",
+	"success_message": "\u2705 Deployment successful. The thinkNXG site has been provisioned and configured via thinkNXG. You can now access it using the specified domain",
+	"title": "Deploy thinkNXG / thinkNXG ERP Server"
 }

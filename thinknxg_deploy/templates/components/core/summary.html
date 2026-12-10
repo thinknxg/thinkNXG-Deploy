@@ -32,7 +32,7 @@
             <div class="mb-3">
                 <p class="text-xs text-gray-400 mb-1">Framework Source</p>
                 <p class="text-sm text-gray-900"
-                    x-text="($store.installer.frameworkApp || 'Frappe') + ($store.installer.frameworkRef ? ` (${$store.installer.frameworkRef})` : '')"></p>
+                    x-text="($store.installer.frameworkApp || 'thinkNXG') + ($store.installer.frameworkRef ? ` (${$store.installer.frameworkRef})` : '')"></p>
             </div>
 
             <div>
@@ -122,7 +122,7 @@
             </svg>
         </div>
         <h3 class="text-xl font-semibold mb-2 text-gray-900">Deployment Complete</h3>
-        <p class="text-gray-400 text-sm mb-2">Your Frappe site has been successfully deployed!</p>
+        <p class="text-gray-400 text-sm mb-2">Your thinkNXG site has been successfully deployed!</p>
 
         <div class="mb-4">
             <p class="text-sm text-gray-900 font-medium mb-1">Site will be accessible at:</p>
@@ -229,7 +229,7 @@
                     this.deploymentStatus = 'Creating site structure...';
                     this.deployStep = 3;
 
-                    const siteDoc = await this.createFrappeSiteDoc(customImageName);
+                    const siteDoc = await this.createSiteDoc(customImageName);
 
                     window.history.replaceState({}, '', `/self-host?deploying=true&site=${siteDoc.name}`);
 
@@ -310,8 +310,8 @@
                 }
             },
 
-            async createFrappeSiteDoc(customImageName = null) {
-                const url = '/api/resource/Frappe Site';
+            async createSiteDoc(customImageName = null) {
+                const url = '/api/resource/thinkNXG Site';
 
                 try {
                     const payload = {
@@ -334,7 +334,7 @@
                     if (response?.data?.name) {
                         const docName = response.data.name;
 
-                        const submitUrl = `/api/resource/Frappe Site/${docName}`;
+                        const submitUrl = `/api/resource/thinkNXG Site/${docName}`;
                         const submitPayload = {
                             docstatus: 1
                         };
@@ -344,19 +344,19 @@
                         if (submitResponse?.data) {
                             return submitResponse.data;
                         } else {
-                            throw new Error('Failed to submit Frappe Site document');
+                            throw new Error('Failed to submit thinkNXG Site document');
                         }
                     } else {
-                        throw new Error('Failed to create Frappe Site document');
+                        throw new Error('Failed to create thinkNXG Site document');
                     }
                 } catch (error) {
-                    console.error('Error creating Frappe Site:', error);
+                    console.error('Error creating thinkNXG Site:', error);
                     throw error;
                 }
             },
 
             async callPrepareForDeployment(siteName) {
-                const url = `/api/method/thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.prepare_for_deployment`;
+                const url = `/api/method/thinknxg_deploy.thinknxg_deploy.doctype.thinknxg_site.thinknxg_site.prepare_for_deployment`;
 
                 try {
                     const payload = {
@@ -380,7 +380,7 @@
             },
 
             async callDeploySite(siteName) {
-                const url = `/api/method/thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.deploy_site`;
+                const url = `/api/method/thinknxg_deploy.thinknxg_deploy.doctype.thinknxg_site.thinknxg_site.deploy_site`;
 
                 try {
                     const payload = {
@@ -421,7 +421,7 @@
 
             async rebuildCustomImage(siteName) {
                 try {
-                    const url = '/api/method/thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.rebuild_custom_image_for_site';
+                    const url = '/api/method/thinknxg_deploy.thinknxg_deploy.doctype.thinknxg_site.thinknxg_site.rebuild_custom_image_for_site';
                     const payload = { site_name: siteName };
                     const response = await frappe_call(url, payload, "POST");
 
@@ -470,7 +470,7 @@
 
             async fetchSiteCredentials(siteName) {
                 try {
-                    const url = '/api/method/thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.get_site_credentials';
+                    const url = '/api/method/thinknxg_deploy.thinknxg_deploy.doctype.thinknxg_site.thinknxg_site.get_site_credentials';
                     const payload = {
                         site_name: siteName
                     };
@@ -499,7 +499,7 @@
 
                 this.pollIntervalId = setInterval(async () => {
                     try {
-                        const url = `/api/resource/Frappe Site/${siteName}`;
+                        const url = `/api/resource/thinkNXG Site/${siteName}`;
                         const response = await frappe_call(url, {}, "GET");
 
                         if (!response?.data) {
@@ -601,7 +601,7 @@
                 this.deployStep = 5;
 
                 try {
-                    const url = `/api/resource/Frappe Site/${siteName}`;
+                    const url = `/api/resource/thinkNXG Site/${siteName}`;
                     const response = await frappe_call(url, {}, "GET");
 
                     if (response?.data) {

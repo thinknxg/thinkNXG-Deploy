@@ -87,13 +87,13 @@
 			"fieldname": "frappe_version",
 			"fieldtype": "Link",
 			"in_list_view": 1,
-			"label": "Frappe Version",
+			"label": "thinkNXG Version",
 			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
 			"options": "App Version",
 			"allow_on_submit": 1
 		},
 		{
-			"default": "Frappe",
+			"default": "thinkNXG",
 			"fieldname": "framework_app",
 			"fieldtype": "Link",
 			"label": "Framework Source",
@@ -121,7 +121,7 @@
 		{
 			"default": "",
 			"depends_on": "eval:doc.is_custom=='0'",
-			"description": "Prebuilt image. Blank: the selected Frappe version's default prebuilt image",
+			"description": "Prebuilt image. Blank: the selected thinkNXG version's default prebuilt image",
 			"fieldname": "docker_image",
 			"fieldtype": "Data",
 			"label": "Docker Image"
@@ -263,7 +263,7 @@
 			"fieldtype": "Link",
 			"label": "Amended From",
 			"no_copy": 1,
-			"options": "Frappe Site",
+			"options": "thinkNXG Site",
 			"print_hide": 1,
 			"read_only": 1,
 			"search_index": 1
@@ -295,7 +295,7 @@
 	"modified": "2026-12-10 10:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
-	"name": "Frappe Site",
+	"name": "thinkNXG Site",
 	"naming_rule": "Expression",
 	"owner": "Administrator",
 	"permissions": [

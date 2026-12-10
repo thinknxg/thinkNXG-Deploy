@@ -345,10 +345,12 @@ def register_app_source(
 		doc.update(_ssh_values(repo, key_id=key_id, private_key=private_key, known_hosts=known_hosts))
 	meta = sources.inspect_app(doc, ref=ref, ref_type=ref_type, update_doc=False)
 	if not meta.is_frappe_app:
-		frappe.throw(_("The repository does not contain a Frappe application."))
+		frappe.throw(_("The repository does not contain a thinkNXG application."))
 	if meta.is_framework and not is_framework_source:
 		frappe.throw(
-			_("This repository is a Frappe Framework fork. Add it as a framework source instead of an app.")
+			_(
+				"This repository provides the framework itself. Add it as a framework source instead of an app."
+			)
 		)
 	if package and meta.package and package != meta.package:
 		frappe.throw(_("The repository provides the package '{0}', not '{1}'.").format(meta.package, package))
@@ -441,8 +443,8 @@ def delete_custom_app(app_reference_id: str) -> dict:
 		if doc.app_category != catalog.CATEGORY_CUSTOM and not is_own_fork:
 			frappe.throw(_("Only custom app sources can be deleted here."))
 		doc.check_permission("delete")
-		if frappe.db.exists("App Install Item", {"app_name": doc.name, "parenttype": "Frappe Site"}) or (
-			frappe.db.exists("Frappe Site", {"framework_app": doc.name, "docstatus": 1})
+		if frappe.db.exists("App Install Item", {"app_name": doc.name, "parenttype": "thinkNXG Site"}) or (
+			frappe.db.exists("thinkNXG Site", {"framework_app": doc.name, "docstatus": 1})
 		):
 			frappe.throw(_("This app is installed on a site and cannot be deleted."))
 		frappe.delete_doc("Apps", doc.name)
@@ -489,9 +491,9 @@ def validate_repository(
 			"branches": sorted(refs.branches)[:200],
 			"tags": sort_tags(refs.tags)[:50],
 			"metadata": meta.as_dict(),
-			"message": _("Valid Frappe application")
+			"message": _("Valid thinkNXG application")
 			if meta.is_frappe_app and not meta.is_framework
-			else (_("Frappe Framework source") if meta.is_framework else _("Not a Frappe application")),
+			else (_("Framework source") if meta.is_framework else _("Not a thinkNXG application")),
 		}
 	except (RepoValidationError, GitOperationError) as exc:
 		return {"ok": False, "message": redact(str(exc), [s for s in (token, private_key) if s])}
@@ -552,7 +554,7 @@ def get_my_sites() -> list[dict]:
 	"""Sites visible to the current user with their apps and maintenance state."""
 	_require_login()
 	sites = frappe.get_list(
-		"Frappe Site",
+		"thinkNXG Site",
 		filters={"docstatus": 1},
 		fields=[
 			"name",
@@ -575,7 +577,7 @@ def get_my_sites() -> list[dict]:
 	for site in sites:
 		site["apps"] = frappe.get_all(
 			"App Install Item",
-			filters={"parent": site["name"], "parenttype": "Frappe Site"},
+			filters={"parent": site["name"], "parenttype": "thinkNXG Site"},
 			fields=[
 				"app_name",
 				"ref_type",
@@ -599,7 +601,7 @@ def get_my_sites() -> list[dict]:
 @frappe.whitelist(methods=["POST"])
 def check_site_updates(site: str) -> dict:
 	try:
-		return {"status": "success", **frappe.get_doc("Frappe Site", site).check_for_updates()}
+		return {"status": "success", **frappe.get_doc("thinkNXG Site", site).check_for_updates()}
 	except Exception as e:
 		return {"status": "error", "message": redact(str(e))}
 
@@ -607,7 +609,7 @@ def check_site_updates(site: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def backup_site(site: str) -> dict:
 	try:
-		return {"status": "success", **frappe.get_doc("Frappe Site", site).backup_now()}
+		return {"status": "success", **frappe.get_doc("thinkNXG Site", site).backup_now()}
 	except Exception as e:
 		return {"status": "error", "message": redact(str(e))}
 
@@ -631,7 +633,7 @@ def start_site_upgrade(
 	try:
 		apps = frappe.parse_json(apps) if isinstance(apps, str) else (apps or [])
 		targets = frappe.parse_json(targets) if isinstance(targets, str) else (targets or {})
-		doc = frappe.get_doc("Frappe Site", site)
+		doc = frappe.get_doc("thinkNXG Site", site)
 		name = doc.create_upgrade(apps=apps, include_framework=int(include_framework))
 		upgrade = frappe.get_doc("Site Upgrade", name)
 		upgrade.take_backup = int(take_backup)

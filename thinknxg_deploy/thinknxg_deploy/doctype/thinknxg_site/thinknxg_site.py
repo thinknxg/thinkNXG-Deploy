@@ -17,7 +17,7 @@ from thinknxg_deploy.thinknxg_deploy.utils import sources
 from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message, run_playbook
 
 
-class FrappeSite(Document):
+class thinkNXGSite(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 
@@ -259,7 +259,7 @@ class FrappeSite(Document):
 			self.status = "Deployed"
 			self.save()
 			frappe.enqueue_doc(
-				"Frappe Site",
+				"thinkNXG Site",
 				self.name,
 				"refresh_installed_versions",
 				queue="long",
@@ -402,7 +402,12 @@ class FrappeSite(Document):
 		if self.status != "Deployed":
 			frappe.throw(_("Only deployed sites can be backed up."))
 		frappe.enqueue_doc(
-			"Frappe Site", self.name, "take_backup", queue="long", timeout=60 * 70, enqueue_after_commit=True
+			"thinkNXG Site",
+			self.name,
+			"take_backup",
+			queue="long",
+			timeout=60 * 70,
+			enqueue_after_commit=True,
 		)
 		return {"status": "queued", "message": _("Backup queued")}
 
@@ -438,14 +443,14 @@ class FrappeSite(Document):
 
 @frappe.whitelist()
 def prepare_for_deployment(site_name: str) -> dict:
-	doc = frappe.get_doc("Frappe Site", site_name)
+	doc = frappe.get_doc("thinkNXG Site", site_name)
 	return doc.prepare_for_deployment()
 
 
 @frappe.whitelist()
 def get_site_credentials(site_name: str) -> dict:
 	"""Username and admin password of a site (owner / permitted users only)."""
-	doc = frappe.get_doc("Frappe Site", site_name)
+	doc = frappe.get_doc("thinkNXG Site", site_name)
 	doc.check_permission("read")
 	return {
 		"username": doc.username or "Administrator",
@@ -455,7 +460,7 @@ def get_site_credentials(site_name: str) -> dict:
 
 @frappe.whitelist()
 def deploy_site(site_name: str) -> dict:
-	doc = frappe.get_doc("Frappe Site", site_name)
+	doc = frappe.get_doc("thinkNXG Site", site_name)
 	return doc.deploy_site()
 
 
@@ -463,7 +468,7 @@ def deploy_site(site_name: str) -> dict:
 def rebuild_custom_image_for_site(site_name: str) -> dict:
 	"""Retry a failed image build for a site created by the installer."""
 	try:
-		site = frappe.get_doc("Frappe Site", site_name)
+		site = frappe.get_doc("thinkNXG Site", site_name)
 		site.check_permission("write")
 		if not site.custom_image:
 			frappe.throw(_("Site {0} does not use a custom image.").format(site_name))
@@ -477,7 +482,7 @@ def rebuild_custom_image_for_site(site_name: str) -> dict:
 
 @frappe.whitelist()
 def check_site_updates(site_name: str) -> dict:
-	return frappe.get_doc("Frappe Site", site_name).check_for_updates()
+	return frappe.get_doc("thinkNXG Site", site_name).check_for_updates()
 
 
 @frappe.whitelist()

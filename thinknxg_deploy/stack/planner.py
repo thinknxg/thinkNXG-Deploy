@@ -86,13 +86,11 @@ def plan_stack(
 	orders = orders or {}
 
 	if not framework.is_framework:
-		report.error(
-			f"'{framework_label}' is not a Frappe Framework repository (expected a 'frappe' package)."
-		)
+		report.error(f"'{framework_label}' is not a framework repository (expected a 'frappe' package).")
 	fw_version = parse_version(framework.version)
 	if fw_version is not None and fw_version.major != framework_major:
 		report.error(
-			f"'{framework_label}' is version {framework.version}, but Frappe Version {framework_major} was selected."
+			f"'{framework_label}' is version {framework.version}, but thinkNXG Version {framework_major} was selected."
 		)
 	elif fw_version is None:
 		report.warnings.append(f"Could not detect the version of '{framework_label}'.")
@@ -120,14 +118,14 @@ def plan_stack(
 		if meta.is_framework:
 			check.status = INCOMPATIBLE
 			check.message = (
-				"This repository is a Frappe Framework fork; select it as the framework source instead."
+				"This repository provides the framework itself; select it as the framework source instead."
 			)
 			report.error(f"{name}: {check.message}")
 			continue
 		if not meta.is_frappe_app or not meta.package:
 			check.status = INCOMPATIBLE
 			check.message = (
-				"Repository does not contain a Frappe application (hooks.py / modules.txt not found)."
+				"Repository does not contain a thinkNXG application (hooks.py / modules.txt not found)."
 			)
 			report.error(f"{name}: {check.message}")
 			continue

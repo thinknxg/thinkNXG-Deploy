@@ -113,7 +113,9 @@ class Apps(Document):
 		self.reload()
 		return {
 			"ok": meta.is_frappe_app,
-			"message": _("Valid Frappe application") if meta.is_frappe_app else _("Not a Frappe application"),
+			"message": _("Valid thinkNXG application")
+			if meta.is_frappe_app
+			else _("Not a thinkNXG application"),
 			"metadata": meta.as_dict(),
 		}
 

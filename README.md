@@ -27,7 +27,7 @@ Supported ecosystem: **Frappe, ERPNext, thinkNXG and Custom Apps.**
 | `Apps` | An app or framework source: repository, default branch/tag, per-version refs, optional encrypted token, detected metadata. Category: Framework, Frappe Official, thinkNXG, Third Party or Custom. |
 | `App Catalog Source` | A Git organisation, group or workspace whose Frappe apps are imported into the catalog automatically (seeded: `thinknxg` on GitHub). |
 | `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
-| `Frappe Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
+| `thinkNXG Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
 | `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
 
 The catalog seeded on install contains Frappe (`frappe/frappe`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and ERPNext (`frappe/erpnext`). Seeding never overwrites records you have changed.
@@ -83,7 +83,7 @@ Open **/self-host** (or the **thinkNXG** workspace in the desk) and follow the s
 3. **Domain** – optionally point your domain at the server.
 4. **Deploy** – the server is prepared, the image is built, and the site is created and started.
 
-Default login on the new site: `Administrator` and the generated password shown at the end of the deployment (also available on the `Frappe Site` record).
+Default login on the new site: `Administrator` and the generated password shown at the end of the deployment (also available on the `thinkNXG Site` record).
 
 ## Custom apps
 
@@ -117,7 +117,7 @@ The controller (the machine running this app) needs `openssh-client` (`ssh`, `ss
 
 ## Updates, backups and upgrades
 
-From **My Sites** (`/sites`) or the **Maintenance** menu on a `Frappe Site`:
+From **My Sites** (`/sites`) or the **Maintenance** menu on a `thinkNXG Site`:
 
 - **Check for Updates** compares each installed commit with its branch, or lists newer release tags for tag-based installs.
 - **Back Up Now** runs `bench backup --with-files` and copies the backup to `/home/<bench>/backups/<timestamp>` on the server.
