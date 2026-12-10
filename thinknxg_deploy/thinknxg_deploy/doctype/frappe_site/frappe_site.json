@@ -89,7 +89,8 @@
 			"in_list_view": 1,
 			"label": "Frappe Version",
 			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
-			"options": "App Version"
+			"options": "App Version",
+			"allow_on_submit": 1
 		},
 		{
 			"default": "Frappe",
@@ -97,7 +98,8 @@
 			"fieldtype": "Link",
 			"label": "Framework Source",
 			"link_filters": "[[\"Apps\",\"is_framework\",\"=\",1],[\"Apps\",\"enabled\",\"=\",1]]",
-			"options": "Apps"
+			"options": "Apps",
+			"allow_on_submit": 1
 		},
 		{
 			"default": "0",

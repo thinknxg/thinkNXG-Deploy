@@ -1,81 +1,164 @@
 # thinkNXG
 
-thinkNXG automates the full lifecycle of a self-hosted Frappe/ERPNext deployment—from connecting a fresh server to shipping production-ready sites. It wraps Ansible automation, server health checks, app management, and site provisioning into a guided workflow that lives inside your Frappe desk.
+**thinkNXG Frappe & ERPNext Deployment Manager** — deploy, upgrade and maintain self-hosted Frappe Version 16 stacks from your desk.
 
-![thinkNXG Dashboard](thinknxg_deploy/public/images/dashboard.png)
+<img src="thinknxg_deploy/public/images/frappe-version-16.svg" alt="Frappe Version 16" height="24">
 
-## Why teams choose thinkNXG
+thinkNXG automates the full lifecycle of a self-hosted deployment: connecting a fresh server, building a Docker image with the framework and apps you choose, deploying the site behind Traefik, and later checking for updates, taking backups and upgrading with automatic rollback. Every step runs through Ansible and is logged.
 
-- Automates server preparation (Docker, Traefik, lets-encrypt) and ongoing health checks.
-- Orchestrates benches, sites, and custom apps without leaving the Frappe UI.
-- Logs every Ansible run for traceability and surfaces build/deploy notifications in-app and by email.
-- Adds optional custom images so repeated deployments are significantly faster.
-- Ships with onboarding guides and video walkthroughs so new operators can go live in minutes.
+Supported ecosystem: **Frappe, ERPNext, thinkNXG and Custom Apps.**
+
+## Features
+
+- **Framework versions** – Frappe Version 16 (default) and Version 15, each with its own recipe (Python, Node, base image, MariaDB, Redis, frappe_docker reference). Versions are records (`App Version`), so new versions are configuration, not code.
+- **Framework sources** – install on the official Frappe Framework or on [thinkNXG Framework](https://github.com/thinknxg/thinkNXG/tree/version-16), or register your own fork. A framework source replaces the framework; it is never installed as an extra app.
+- **Apps from any Git host** – GitHub, GitLab, Bitbucket or self-hosted, any organisation, public or private, by branch or tag. Paste a web link such as `…/tree/version-16` and the branch is picked up.
+- **Detected metadata** – package name, title, version, `required_apps`, Frappe requirement (`[tool.bench.frappe-dependencies]`), Python and Node requirements and the exact commit are read from the repository (files are parsed, never executed).
+- **Compatibility checks before every build and upgrade** – framework major version, Python version, each app's Frappe requirement, missing or circular dependencies, duplicate packages and non-Frappe repositories. Apps are installed in dependency order.
+- **Reproducible images** – every build gets a unique tag, records the commit and version of every app, and can pin individual apps to a commit.
+- **Updates and upgrades** – detect new commits on branches and newer release tags, upgrade single apps or the whole stack (including the framework), with a mandatory pre-flight check, backup, maintenance mode, migrate, health check and automatic rollback.
+- **Operations** – server preparation (Docker, Compose, Traefik, Let's Encrypt), scheduled server health checks, start/stop/restart/remove, backups on demand, and an `Ansible Log` for every run.
+
+## Concepts
+
+| DocType | Purpose |
+| --- | --- |
+| `App Version` | A framework version and its build/runtime recipe (`version-16`, `version-15`). |
+| `Apps` | An app or framework source: repository, default branch/tag, per-version refs, optional encrypted token, detected metadata. Category: Framework, Frappe Official, thinkNXG, Third Party or Custom. |
+| `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
+| `Frappe Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
+| `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
+
+The catalog seeded on install contains Frappe (`frappe/frappe`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and ERPNext (`frappe/erpnext`). Anything else is added as a custom app. Seeding never overwrites records you have changed.
+
+### Valid combinations
+
+| Framework source | Apps | Result |
+| --- | --- | --- |
+| Frappe `version-16` | — | Frappe Framework only |
+| Frappe `version-16` | ERPNext, custom apps | Frappe + ERPNext (+ custom) |
+| thinkNXG `version-16` | — | thinkNXG Framework only |
+| thinkNXG `version-16` | ERPNext, custom apps | thinkNXG Framework + ERPNext (+ custom) |
+
+ERPNext and every other app are independent of the framework source; thinkNXG Framework is not a replacement for ERPNext.
 
 ## Prerequisites
 
-- Frappe/ERPNext bench where the `thinknxg_deploy` app is installed and enabled.
-- Target VM or bare-metal host (Ubuntu 20.04 LTS or newer recommended) with SSH access.
-- User with `sudo` privileges on the target host.
-- Domain name (optional but required for HTTPS; thinkNXG can provision a free `traefik.me` subdomain if you do not have one).
-- Open ports 22, 80, and 443 on the target network.
+- A bench running Frappe v15 or v16 with the `thinknxg_deploy` app installed. The app itself is compatible with Frappe `>=15,<17`.
+- `git` on the bench host (used for repository validation and update checks).
+- A target VM or bare-metal host (Ubuntu 22.04 LTS or newer recommended) with SSH access and a `sudo`-capable user.
+- Ports 22, 80 and 443 open on the target.
+- A domain name for HTTPS (optional; a free `traefik.me` name is used otherwise).
 
-> Docker, Docker Compose, Traefik, and other runtime dependencies are installed for you during the server preparation step.
+Docker (with Compose and Buildx), Traefik and the other runtime dependencies are installed on the target during server preparation.
 
 ## Quick start
 
-1. Install the app on your bench:
-   ```bash
-   cd $PATH_TO_YOUR_BENCH
-   bench get-app https://github.com/<your-org>/thinknxg_deploy.git --branch develop
-   bench install-app thinknxg_deploy
-   ```
-2. Log in to your desk as a system manager and open **thinkNXG** from the workspace sidebar.
-3. Follow the guided onboarding shown below to connect a server, add apps, and launch your site.
+```bash
+cd $PATH_TO_YOUR_BENCH
+bench get-app https://github.com/thinknxg/Nano-Press --branch develop
+bench --site your.site install-app thinknxg_deploy
+```
 
-## Guided onboarding workflow
+Open **/self-host** (or the **thinkNXG** workspace in the desk) and follow the steps:
 
-| Step | What happens | Related doctypes | Watch the walkthrough |
-| --- | --- | --- | --- |
-| 1. Create a Server | Register the host, SSH credentials, and Traefik settings. thinkNXG keeps the connection info and prepares the machine with Docker and dependencies. | `Server` | [Create a Server](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
-| 2. Verify Server Connection | Trigger an Ansible ping to confirm thinkNXG can reach the host. | `Server` | [Verify Server Connection](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
-| 3. Add Frappe Apps | Add official or custom GitHub apps you want baked into your bench. Supports private repos via deploy keys. | `Apps` | [Add Frappe Apps](https://drive.google.com/file/d/1mRkhB61ZIk0NVC8P_KfnnIG-q401Mr68/view?usp=sharing) |
-| 4. Build Custom Image (optional) | Build a reusable Docker image that includes your chosen apps. Great for staging/prod parity or repeated rollouts. | `Custom Image` | [Build a Custom Image](https://drive.google.com/file/d/1X_N84--9Z6gFQuaJ0LZnReGEVRM7KsLW/view?usp=sharing) |
-| 5. Deploy Server | Launch a Frappe site with your selected apps, configure domains/SSL, and receive email notifications when it is live. | `Frappe Site` | [Deploy Your Server](https://drive.google.com/file/d/1qyBLdLIorqgm_V61DoUIFWqH78ltN-_G/view?usp=sharing) |
+1. **Server** – add the host and SSH user, verify the connection.
+2. **Version & Apps** – choose the framework version and framework source, select apps (dependencies are selected for you), add custom apps, then **Check & Continue** to run the compatibility check.
+3. **Domain** – optionally point your domain at the server.
+4. **Deploy** – the server is prepared, the image is built, and the site is created and started.
 
-### Accessing a freshly deployed site
+Default login on the new site: `Administrator` and the generated password shown at the end of the deployment (also available on the `Frappe Site` record).
 
-- Default URL: `https://<site_url>` (swap for your domain if SSL is configured).
-- Default credentials: `Administrator` and the password set during deployment.
+## Custom apps
 
-## Operations checklist
+Add a custom app from the installer (**Add Custom App or Framework Fork**) or as an `Apps` record in the desk.
 
-- **Monitor builds**: Track progress from the **Build Log** doctype; thinkNXG also raises desk notifications and optional emails when a build or deploy completes.
-- **Review automation output**: Each Ansible run is stored under `Ansible Log` for audit and troubleshooting.
-- **Rerun preparation**: If your server drifts, trigger the preparation playbook again from the Server dashboard to reinstall Docker or refresh Traefik certificates.
-- **Add more sites**: Once the server is verified, you can deploy additional benches or sites without repeating the onboarding steps.
+- **Repository URL** – any `https://` Git URL. SSH URLs, credentials inside URLs, `file://` and other schemes are rejected. Hosts on private or loopback networks are blocked unless the site config sets `thinknxg_allow_private_git_hosts: 1`.
+- **Branch or tag** – validated against git's reference rules; **Check Repository** lists the branches and tags it finds.
+- **Private repositories** – supply an access token (and, if your host needs it, a username; defaults are `x-access-token` for GitHub, `oauth2` for GitLab, `x-token-auth` for Bitbucket). Tokens are stored in an encrypted Password field.
+- **Per-version refs** – on the `Apps` record, the *Version References* table maps each framework version to the branch or tag to use.
+- **Framework forks** – a repository providing the `frappe` package is registered as a framework source and offered next to Frappe and thinkNXG.
 
-## Development & contributing
+Private sources can only be used by the user who added them and by System Managers. Deploy users can edit only the sources they created.
 
-thinkNXG uses [pre-commit](https://pre-commit.com/#installation) to keep Python, JS, and schema changes linted.
+## Updates, backups and upgrades
+
+From **My Sites** (`/sites`) or the **Maintenance** menu on a `Frappe Site`:
+
+- **Check for Updates** compares each installed commit with its branch, or lists newer release tags for tag-based installs.
+- **Back Up Now** runs `bench backup --with-files` and copies the backup to `/home/<bench>/backups/<timestamp>` on the server.
+- **Upgrade** creates a `Site Upgrade`. Choose which apps to upgrade (others stay on their deployed commit), optionally include the framework, or move an app to another branch or tag. Then:
+  1. **Checking** – target refs are resolved and the full compatibility check runs. Major version changes require *Allow Major Version Change* and a backup; downgrading a major version is refused.
+  2. **Backing Up** – a full backup (on by default).
+  3. **Building Image** – a new image with a new tag; the previous image stays on the server.
+  4. **Migrating** – maintenance mode on, containers switched to the new image, `bench migrate`, cache cleared, health check, maintenance mode off.
+  5. On failure, the previous image is restored and the backup is restored (*Roll back on failure*). A completed upgrade can also be rolled back manually from the `Site Upgrade` form.
+
+Upgrading without a backup is possible but must be chosen explicitly; such upgrades cannot be rolled back.
+
+## Build pipeline
+
+Images are built on the target server with `docker buildx` from a Containerfile shipped with this app (`thinknxg_deploy/utils/ansible/files/Containerfile`), using the build stages and resources of the configured [frappe_docker](https://github.com/frappe/frappe_docker) reference (`main` for v16, `version-15` for v15).
+
+- The base image tag comes from the version recipe, independently of the framework branch, so tags and forks build correctly.
+- `apps.json` and the framework repository URL are passed as BuildKit secrets, so tokens never end up in image layers, build arguments or logs.
+- After `bench init`, `stack_manifest.py` pins requested commits (reinstalling requirements and rebuilding assets when anything changed) and writes `/home/frappe/frappe-bench/thinknxg-build.json` with the repository, branch, commit and version of every app.
+
+### Version recipes
+
+| | Version 16 | Version 15 |
+| --- | --- | --- |
+| Python | 3.14 | 3.11 |
+| Node | 24 | 20 |
+| Base image | `frappe/build:version-16`, `frappe/base:version-16` | `frappe/build:version-15`, `frappe/base:version-15` |
+| frappe_docker | `main` | `version-15` |
+| MariaDB | `mariadb:11.8` (`--innodb-snapshot-isolation=OFF`) | `mariadb:10.6` |
+| Redis | `redis:8.6-alpine` | `redis:6.2-alpine` |
+| Default prebuilt image | `frappe/erpnext:v16.63.0` | `frappe/erpnext:v15.76.0` |
+
+These values come from the frappe_docker v16 setup and can be changed per `App Version` record. Existing v15 sites keep their recipe; nothing is upgraded implicitly.
+
+## Security
+
+- Repository URLs, refs, app names, image names, domains and SSH parameters are validated before use.
+- Git runs without a shell, with an isolated configuration, no credential helpers, hooks disabled and only HTTPS allowed; tokens are supplied through `GIT_ASKPASS`, never on the command line.
+- Tokens, passwords and `apps.json` are redacted from Ansible logs, error messages and API responses. Secret files on the server are created with mode `0600` and deleted after the build. Ansible tasks that handle secrets use `no_log`.
+- All API endpoints require a logged-in user and check document permissions; running arbitrary playbooks is no longer exposed as an API.
+- Existing plaintext tokens are moved to encrypted storage by a patch.
+
+## Development
 
 ```bash
 cd apps/thinknxg_deploy
 pre-commit install
+python -m pytest -q          # stack library, compose template, build script (no bench needed)
+bench --site test_site run-tests --app thinknxg_deploy   # doctype tests
 ```
 
-Configured hooks include `ruff`, `eslint`, `prettier`, and `pyupgrade`. Run `pre-commit run --all-files` before opening a pull request.
+The framework-independent logic (URL and ref validation, metadata parsing, compatibility planning, redaction) lives in `thinknxg_deploy/stack/` and has no Frappe dependency.
 
-### Continuous integration
+CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check of every playbook, and installs the app on Frappe `version-16` and `version-15` benches to run the doctype tests. Linters run in `linter.yml`.
 
-GitHub Actions workflows (located under `.github/workflows/`) install the app on a test bench, run unit tests on pushes to `develop`, and execute security/static analysis via Frappe Semgrep rules and `pip-audit` on pull requests.
+### Known limitations
+
+- Building images and deploying requires a server with Docker; these paths are covered by Ansible syntax checks and unit tests of the template and build script, not by an end-to-end test in CI.
+- Only HTTPS Git access is supported (no SSH deploy keys).
+- `bench get-app` cannot clone a bare commit, so pinning works by building from a branch or tag and checking out the commit afterwards; the commit must be reachable from the remote.
+- Backups and upgrades apply to sites deployed from a thinkNXG custom image.
+
+## Trademarks
+
+Frappe, Frappe Framework and ERPNext are trademarks of Frappe Technologies Pvt. Ltd. and are used here only to identify compatible software. The "Frappe Version 16" badge is a plain text label and does not use the Frappe logo. thinkNXG is not affiliated with or endorsed by Frappe Technologies.
 
 ## Support
 
-- Raise issues or feature requests via GitHub Discussions/Issues.
-- Share deployment logs (redacted for secrets) when reporting problems.
-- For enterprise onboarding or bespoke automation, reach out to the maintainers listed in the repository metadata.
+- Issues and feature requests: <https://github.com/thinknxg/Nano-Press/issues>
+- Documentation: <https://docs.thinknxg.com/thinknxgframework>
+- Community: <https://discuss.thinknxg.com>
+- Sales: sales@kreatao.com
+
+Share deployment logs only after checking them for secrets.
 
 ## License
 
-MIT
+MIT. Portions copyright (c) 2025 Venkatesh M and contributors (Nano Press).

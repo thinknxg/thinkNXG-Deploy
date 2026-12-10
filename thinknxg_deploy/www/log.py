@@ -2,8 +2,12 @@ import math
 
 import frappe
 
+from thinknxg_deploy.thinknxg_deploy.utils.web import require_login
+
 
 def get_context(context):
+	require_login("/log")
+	context.no_cache = 1
 	"""Get context for log page - fetch Ansible Logs for current user."""
 
 	user = frappe.session.user

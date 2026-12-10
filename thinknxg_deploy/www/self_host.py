@@ -1,9 +1,12 @@
 import frappe
 
 from thinknxg_deploy.thinknxg_deploy.doctype.server.server import Server
+from thinknxg_deploy.thinknxg_deploy.utils.web import require_login
 
 
 def get_context(context):
+	require_login("/self-host")
+	context.no_cache = 1
 	context.public_key = Server._read_local_public_key()
 	context.apps = get_apps()
 	context.user_email = frappe.session.user
@@ -24,14 +27,16 @@ def get_user_servers():
 def get_apps():
 	return frappe.get_all(
 		"Apps",
-		filters={"is_public": 1, "enabled": 1},
-		fields=["name", "branch", "repo_url", "scrubbed_name", "frappe", "app_logo"],
+		filters={"is_public": 1, "enabled": 1, "is_framework": 0},
+		fields=["name", "app_name", "branch", "repo_url", "scrubbed_name", "app_category", "app_logo"],
+		order_by="`order` asc, app_name asc",
 	)
 
 
 def get_frappe_versions():
 	return frappe.get_all(
 		"App Version",
-		fields=["version", "scrubbed_version"],
-		order_by="creation asc",
+		filters={"enabled": 1},
+		fields=["name", "version", "major", "is_default", "badge_image", "python_version", "node_version"],
+		order_by="major desc",
 	)

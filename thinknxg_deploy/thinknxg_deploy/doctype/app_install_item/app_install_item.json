@@ -23,7 +23,8 @@
 			"in_list_view": 1,
 			"label": "App",
 			"options": "Apps",
-			"reqd": 1
+			"reqd": 1,
+			"allow_on_submit": 1
 		},
 		{
 			"fetch_from": "app_name.scrubbed_name",
@@ -31,7 +32,8 @@
 			"fieldtype": "Data",
 			"in_list_view": 1,
 			"label": "Package",
-			"read_only": 1
+			"read_only": 1,
+			"allow_on_submit": 1
 		},
 		{
 			"allow_on_submit": 1,

@@ -1,198 +1,222 @@
 <div x-show="currentStep === 2" class="animate-fade-in" x-data="appsComponent()" x-init="init()">
-    <h2 class="text-xl font-semibold mb-6 text-gray-900">Select Apps</h2>
+    <h2 class="text-xl font-semibold mb-6 text-gray-900">Select Version &amp; Apps</h2>
 
+    <!-- Framework version -->
     <div class="mb-6">
-        <label class="block text-sm font-medium mb-2 text-gray-900">Frappe Version</label>
+        <label class="block text-sm font-medium mb-2 text-gray-900">Framework Version</label>
         <div class="flex gap-2">
-            <template x-for="ver in frappeVersionOptions" :key="ver.scrubbed_version">
-                <button @click="selectFrappeVersion(ver.scrubbed_version)" :class="localFrappeVersion === ver.scrubbed_version
+            <template x-for="ver in versions" :key="ver.name">
+                <button type="button" @click="selectVersion(ver.name)" :class="version === ver.name
                         ? 'bg-gray-900 text-white border-gray-900'
                         : 'bg-white text-gray-900 border-gray-300 hover:border-gray-900'"
-                    class="flex-1 px-4 py-2.5 border rounded-md cursor-pointer transition-all duration-200 font-medium text-sm"
-                    x-text="ver.version">
+                    class="flex-1 px-4 py-2.5 border rounded-md cursor-pointer transition-all duration-200 font-medium text-sm flex items-center justify-center gap-2">
+                    <template x-if="ver.badge_image">
+                        <img :src="ver.badge_image" :alt="ver.version" class="h-5">
+                    </template>
+                    <span x-show="!ver.badge_image" x-text="ver.version"></span>
+                    <span x-show="ver.is_default" class="text-[10px] uppercase tracking-wide opacity-70">recommended</span>
                 </button>
             </template>
         </div>
+        <p class="mt-2 text-xs text-gray-500" x-show="currentVersion"
+            x-text="currentVersion ? `Python ${currentVersion.python_version || '-'} · Node ${currentVersion.node_version || '-'}` : ''"></p>
     </div>
 
+    <!-- Framework source -->
     <div class="mb-6">
-        <label class="block text-sm font-medium mb-2 text-gray-900">Apps</label>
-
-        <h3 class="text-sm font-semibold mb-3 text-gray-900">Frappe Apps</h3>
-        <div class="grid gap-2 mb-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-            <template x-for="app in frappeApps" :key="app.name">
-                <button @click="toggleApp(app.name)" :class="localSelectedApps.includes(app.name.toLowerCase())
+        <label class="block text-sm font-medium mb-2 text-gray-900">Framework Source</label>
+        <p class="text-xs text-gray-500 mb-3">The framework every app runs on. thinkNXG Framework and other forks
+            replace the Frappe Framework; ERPNext and other apps install on top of either.</p>
+        <div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));">
+            <template x-for="fw in frameworks" :key="fw.name">
+                <button type="button" @click="selectFramework(fw.name)" :class="frameworkApp === fw.name
                         ? 'bg-gray-100 text-gray-900 border-gray-900'
                         : 'bg-white text-gray-900 border-gray-300 hover:border-gray-900'"
-                    class="p-3 border rounded-md text-left cursor-pointer transition-all duration-200 flex items-center gap-3">
-                    <div
-                        class="w-10 h-10 rounded-md overflow-hidden flex-shrink-0 bg-gray-200 flex items-center justify-center">
-                        <template x-if="app.app_logo">
-                            <img :src="app.app_logo" :alt="app.name" class="w-full h-full object-cover">
-                        </template>
-                        <template x-if="!app.app_logo">
-                            <span class="text-lg font-semibold text-gray-400"
-                                x-text="app.name.charAt(0).toUpperCase()"></span>
-                        </template>
+                    class="p-3 border rounded-md text-left cursor-pointer transition-all duration-200">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-medium text-sm truncate" x-text="fw.app_name"></span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-200 text-gray-700"
+                            x-text="fw.mine ? 'Custom' : (fw.owner || fw.category)"></span>
                     </div>
-                    <div class="flex-1 min-w-0">
-                        <div class="font-medium text-sm truncate" x-text="app.name"></div>
-                        <div class="text-xs text-gray-500 truncate" x-text="app.branch"></div>
-                    </div>
+                    <div class="text-xs text-gray-500 truncate mt-1" x-text="`${fw.git_host}/${fw.owner} · ${fw.ref}`"></div>
                 </button>
             </template>
         </div>
+        <template x-if="loading">
+            <p class="text-xs text-gray-500 mt-2">Loading catalog…</p>
+        </template>
+    </div>
 
-        <h3 class="text-sm font-semibold mb-3 mt-6 text-gray-900">Custom Apps</h3>
-
-        <div class="grid gap-2 mb-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));"
-            x-show="customApps.length > 0">
-            <template x-for="app in customApps" :key="app.name">
-                <button @click="toggleApp(app.name)" :class="localSelectedApps.includes(app.name.toLowerCase())
-                        ? 'bg-gray-100 text-gray-900 border-gray-900'
-                        : 'bg-white text-gray-900 border-gray-300 hover:border-gray-900'"
-                    class="p-3 border rounded-md text-left cursor-pointer transition-all duration-200 flex items-center gap-3">
-                    <div
-                        class="w-10 h-10 rounded-md overflow-hidden flex-shrink-0 bg-gray-200 flex items-center justify-center">
-                        <template x-if="app.app_logo">
-                            <img :src="app.app_logo" :alt="app.name" class="w-full h-full object-cover">
-                        </template>
-                        <template x-if="!app.app_logo">
-                            <span class="text-lg font-semibold text-gray-400"
-                                x-text="app.name.charAt(0).toUpperCase()"></span>
-                        </template>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                        <div class="font-medium text-sm truncate" x-text="app.name"></div>
-                        <div class="text-xs text-gray-500 truncate" x-text="app.branch"></div>
-                    </div>
-                </button>
-            </template>
-        </div>
-
-        <template x-if="localCustomApps.length > 0">
-            <div class="grid gap-2 mb-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-                <template x-for="(app, index) in localCustomApps" :key="index">
-                    <div class="relative p-3 bg-gray-50 border border-gray-300 rounded-md flex items-center gap-3">
-                        <div
-                            class="w-10 h-10 rounded-md overflow-hidden flex-shrink-0 bg-gray-200 flex items-center justify-center">
-                            <span class="text-lg font-semibold text-gray-400"
-                                x-text="app.name.charAt(0).toUpperCase()"></span>
+    <!-- Apps by category -->
+    <div class="mb-6">
+        <template x-for="group in groupedApps" :key="group.category">
+            <div class="mb-5">
+                <h3 class="text-sm font-semibold mb-3 text-gray-900" x-text="group.category"></h3>
+                <div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));">
+                    <template x-for="app in group.apps" :key="app.name">
+                        <div :class="isSelected(app.name)
+                                ? 'bg-gray-100 border-gray-900'
+                                : 'bg-white border-gray-300 hover:border-gray-900'"
+                            class="relative p-3 border rounded-md text-left cursor-pointer transition-all duration-200 flex items-center gap-3"
+                            @click="toggleApp(app)">
+                            <div class="w-10 h-10 rounded-md overflow-hidden flex-shrink-0 bg-gray-200 flex items-center justify-center">
+                                <template x-if="app.logo">
+                                    <img :src="app.logo" :alt="app.app_name" class="w-full h-full object-cover">
+                                </template>
+                                <template x-if="!app.logo">
+                                    <span class="text-lg font-semibold text-gray-400" x-text="app.app_name.charAt(0).toUpperCase()"></span>
+                                </template>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="font-medium text-sm truncate" x-text="app.app_name"></div>
+                                <div class="text-xs text-gray-500 truncate"
+                                    x-text="`${app.ref_type === 'Tag' ? 'tag' : 'branch'} ${app.ref}`"></div>
+                                <div class="text-[10px] text-gray-400 truncate" x-show="app.required_apps.length"
+                                    x-text="'requires ' + app.required_apps.join(', ')"></div>
+                            </div>
+                            <button type="button" x-show="app.mine && app.category === 'Custom'"
+                                @click.stop="removeCustomApp(app)" class="flex-shrink-0 p-1" title="Remove app">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 text-red-500">
+                                    <path fill-rule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4Z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
                         </div>
-                        <div class="flex-1 min-w-0">
-                            <div class="font-medium text-sm truncate" x-text="app.name"></div>
-                            <div class="text-xs text-gray-400 truncate" x-text="app.branch || 'main'"></div>
-                        </div>
-                        <button @click="removeCustomApp(index)" class="flex-shrink-0 cursor-pointer p-1"
-                            title="Remove app">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-                                class="w-4 h-4 text-red-500">
-                                <path fill-rule="evenodd"
-                                    d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z"
-                                    clip-rule="evenodd" />
-                            </svg>
-                        </button>
-                    </div>
-                </template>
+                    </template>
+                </div>
             </div>
         </template>
 
-        <button @click="localShowCustomAppDialog = true"
+        <button type="button" @click="openDialog()"
             class="w-full p-3 bg-white border border-dashed border-gray-300 rounded-md cursor-pointer transition-all duration-200 flex items-center justify-center gap-2 text-gray-400 font-medium text-sm hover:border-gray-900 hover:text-gray-900">
-            <span class="text-xl">+</span> Add Custom App
+            <span class="text-xl">+</span> Add Custom App or Framework Fork
         </button>
+    </div>
+
+    <!-- Compatibility -->
+    <div class="mb-6 border border-gray-300 rounded-md p-4" x-show="report">
+        <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-semibold text-gray-900">Compatibility</h3>
+            <span class="text-xs font-medium" :class="report?.ok ? 'text-green-700' : 'text-red-600'"
+                x-text="report?.ok ? 'Compatible' : 'Issues found'"></span>
+        </div>
+        <template x-for="err in (report?.errors || [])">
+            <p class="text-xs text-red-600 mb-1" x-text="err"></p>
+        </template>
+        <template x-for="warn in (report?.warnings || [])">
+            <p class="text-xs text-amber-700 mb-1" x-text="warn"></p>
+        </template>
+        <p class="text-xs text-gray-500" x-show="report?.ordered_apps?.length"
+            x-text="'Install order: ' + (report?.ordered_apps || []).join(' → ')"></p>
     </div>
 
     <div class="flex gap-3 mt-6">
-        <button @click="prevStep()"
+        <button type="button" @click="prevStep()"
             class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-300 cursor-pointer transition-all duration-200 text-sm bg-white text-gray-900 hover:bg-gray-50">
             Back
         </button>
-        <button @click="nextStep()"
-            class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-900 cursor-pointer transition-all duration-200 text-sm bg-gray-900 text-white hover:bg-gray-800">
-            Continue
+        <button type="button" @click="checkAndContinue()" :disabled="checking"
+            class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-900 cursor-pointer transition-all duration-200 text-sm bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-60">
+            <span x-text="checking ? 'Checking compatibility…' : 'Check &amp; Continue'"></span>
         </button>
     </div>
-    <div x-show="localShowCustomAppDialog" x-cloak
-        class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50"
-        @click.self="localShowCustomAppDialog = false">
-        <div class="bg-white rounded-lg p-8 max-w-md w-11/12 mx-4 border border-gray-300" @click.stop>
-            <h3 class="text-lg font-semibold mb-6 text-gray-900">Add Custom App</h3>
 
-            <form @submit.prevent="addCustomApp()">
-                <div class="mb-6">
-                    <div role="tablist" aria-label="app type" class="flex gap-2 mb-6">
-                        <button type="button" role="tab" @click="appType = 'public'"
-                            :aria-selected="appType === 'public'" :class="appType === 'public'
-                                ? 'bg-gray-900 text-white border-gray-900'
-                                : 'bg-white text-gray-900 border-gray-300 hover:border-gray-900'"
-                            class="flex-1 px-4 py-2.5 border rounded-md cursor-pointer transition-all duration-200 font-medium text-sm">
-                            Public
-                        </button>
-                        <button type="button" role="tab" @click="appType = 'private'"
-                            :aria-selected="appType === 'private'" :class="appType === 'private'
-                                ? 'bg-gray-900 text-white border-gray-900'
-                                : 'bg-white text-gray-900 border-gray-300 hover:border-gray-900'"
-                            class="flex-1 px-4 py-2.5 border rounded-md cursor-pointer transition-all duration-200 font-medium text-sm">
-                            Private
-                        </button>
+    <!-- Custom app dialog -->
+    <div x-show="showDialog" x-cloak class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50"
+        @click.self="showDialog = false">
+        <div class="bg-white rounded-lg p-8 max-w-md w-11/12 mx-4 border border-gray-300 max-h-[90vh] overflow-y-auto" @click.stop>
+            <h3 class="text-lg font-semibold mb-1 text-gray-900">Add Custom App</h3>
+            <p class="text-xs text-gray-500 mb-6">Any HTTPS Git repository (GitHub, GitLab, Bitbucket or self-hosted).
+                The repository is checked before it is added.</p>
+
+            <form @submit.prevent="registerApp()">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2 text-gray-900">Repository URL <span class="text-red-500">*</span></label>
+                    <input type="url" x-model.trim="form.repoUrl" required pattern="https://.*"
+                        placeholder="https://github.com/acme/acme_app"
+                        class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                    <p class="mt-1 text-xs text-gray-500">A link to a branch (…/tree/version-16) also works.</p>
+                </div>
+
+                <div class="mb-4">
+                    <label class="flex items-center gap-2 text-sm text-gray-900">
+                        <input type="checkbox" x-model="form.private"> Private repository (needs an access token)
+                    </label>
+                </div>
+
+                <template x-if="form.private">
+                    <div>
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium mb-2 text-gray-900">Access Token <span class="text-red-500">*</span></label>
+                            <input type="password" x-model="form.token" required autocomplete="off"
+                                class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                            <p class="mt-1 text-xs text-gray-500">Read-only access is enough. Stored encrypted and never shown again.</p>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium mb-2 text-gray-900">Username (optional)</label>
+                            <input type="text" x-model.trim="form.username" placeholder="x-access-token / oauth2"
+                                class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                        </div>
                     </div>
+                </template>
 
-                    <div class="mb-5">
-                        <label class="block text-sm font-medium mb-2 text-gray-900">
-                            App Name <span class="text-red-500">*</span>
-                        </label>
-                        <input type="text" x-model="localCustomAppForm.name" placeholder="my-custom-app" required
-                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-gray-900 outline-none transition-all duration-200 text-sm font-sans focus:border-gray-900">
+                <div class="mb-4">
+                    <button type="button" @click="validateRepo()" :disabled="validating || !form.repoUrl"
+                        class="w-full px-4 py-2 rounded-md font-medium border border-gray-300 text-sm bg-white hover:bg-gray-50 disabled:opacity-60">
+                        <span x-text="validating ? 'Checking repository…' : 'Check Repository'"></span>
+                    </button>
+                    <template x-if="validation">
+                        <div class="mt-2 text-xs" :class="validation.ok ? 'text-green-700' : 'text-red-600'">
+                            <p x-text="validation.message"></p>
+                            <template x-if="validation.metadata">
+                                <p class="text-gray-600" x-text="`Package ${validation.metadata.package || '?'} · version ${validation.metadata.version || '?'} · frappe ${validation.metadata.frappe_spec || 'any'}`"></p>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="mb-4 flex gap-2">
+                    <div class="w-1/3">
+                        <label class="block text-sm font-medium mb-2 text-gray-900">Type</label>
+                        <select x-model="form.refType"
+                            class="w-full px-2 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                            <option value="Branch">Branch</option>
+                            <option value="Tag">Tag</option>
+                        </select>
                     </div>
-
-                    <div class="mb-5">
+                    <div class="flex-1">
                         <label class="block text-sm font-medium mb-2 text-gray-900">
-                            GitHub URL <span class="text-red-500">*</span>
+                            <span x-text="form.refType"></span> <span class="text-red-500">*</span>
                         </label>
-                        <input type="url" x-model="localCustomAppForm.githubUrl"
-                            placeholder="https://github.com/user/repo" required pattern="https://.*"
-                            title="URL must start with https://"
-                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-gray-900 outline-none transition-all duration-200 text-sm font-sans focus:border-gray-900">
-                        <p class="mt-1 text-xs text-gray-500">Must start with https://</p>
-                    </div>
-
-                    <div x-show="appType === 'private'" class="mb-5">
-                        <label class="block text-sm font-medium mb-2 text-gray-900">
-                            GitHub Token <span class="text-red-500">*</span>
-                        </label>
-                        <input type="password" x-model="localCustomAppForm.token" placeholder="ghp_xxxxxxxxxxxx"
-                            :required="appType === 'private'"
-                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-gray-900 outline-none transition-all duration-200 text-sm font-sans focus:border-gray-900">
-                    </div>
-
-                    <div class="mb-5">
-                        <label class="block text-sm font-medium mb-2 text-gray-900">
-                            Branch <span class="text-red-500">*</span>
-                        </label>
-                        <input type="text" x-model="localCustomAppForm.branch" placeholder="main" required
-                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-gray-900 outline-none transition-all duration-200 text-sm font-sans focus:border-gray-900">
-                    </div>
-
-                    <div class="mb-5">
-                        <label class="block text-sm font-medium mb-2 text-gray-900">
-                            Installation Order (Optional)
-                        </label>
-                        <input type="number" x-model.number="localCustomAppForm.order" placeholder="999" min="0"
-                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-gray-900 outline-none transition-all duration-200 text-sm font-sans focus:border-gray-900">
-                        <p class="mt-1 text-xs text-gray-500">Lower numbers install first. Leave empty for default (999)
-                        </p>
+                        <input type="text" x-model.trim="form.ref" required :list="form.refType === 'Tag' ? 'thinknxg-tags' : 'thinknxg-branches'"
+                            :placeholder="form.refType === 'Tag' ? 'v16.0.0' : 'version-16'"
+                            class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                        <datalist id="thinknxg-branches">
+                            <template x-for="b in (validation?.branches || [])"><option :value="b"></option></template>
+                        </datalist>
+                        <datalist id="thinknxg-tags">
+                            <template x-for="t in (validation?.tags || [])"><option :value="t"></option></template>
+                        </datalist>
                     </div>
                 </div>
 
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2 text-gray-900">Display Name <span class="text-red-500">*</span></label>
+                    <input type="text" x-model.trim="form.name" required maxlength="100" placeholder="Acme App"
+                        class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
+                </div>
+
+                <div class="mb-6">
+                    <label class="flex items-center gap-2 text-sm text-gray-900">
+                        <input type="checkbox" x-model="form.isFramework"> This is a fork of the Frappe Framework
+                    </label>
+                </div>
+
                 <div class="flex gap-3">
-                    <button type="button" @click="localShowCustomAppDialog = false"
-                        class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-300 cursor-pointer transition-all duration-200 text-sm bg-white text-gray-900 hover:bg-gray-50">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                        class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-900 cursor-pointer transition-all duration-200 text-sm bg-gray-900 text-white hover:bg-gray-800">
-                        Add App
+                    <button type="button" @click="showDialog = false"
+                        class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-300 text-sm bg-white hover:bg-gray-50">Cancel</button>
+                    <button type="submit" :disabled="registering"
+                        class="flex-1 px-4 py-2.5 rounded-md font-medium border border-gray-900 text-sm bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-60">
+                        <span x-text="registering ? 'Adding…' : 'Add App'"></span>
                     </button>
                 </div>
             </form>
@@ -201,127 +225,195 @@
 </div>
 <script>
     function appsComponent() {
+        const API = '/api/method/thinknxg_deploy.api.';
+        const emptyForm = () => ({ repoUrl: '', private: false, token: '', username: '', refType: 'Branch', ref: '', name: '', isFramework: false });
+        const CATEGORY_ORDER = ['Frappe Official', 'thinkNXG', 'Third Party', 'Custom'];
+
         return {
-            availableApps: {{ apps | tojson }},
-            frappeVersionOptions: {{ frappe_versions | tojson }},
+            versions: {{ frappe_versions | tojson }},
+            version: null,
+            frameworks: [],
+            apps: [],
+            loading: false,
+            checking: false,
+            report: null,
+            showDialog: false,
+            validating: false,
+            registering: false,
+            validation: null,
+            form: emptyForm(),
 
-            get frappeApps() {
-                return this.availableApps.filter(app => app.frappe === 1);
-            },
+            get currentVersion() { return this.versions.find(v => v.name === this.version); },
+            get frameworkApp() { return this.$store.installer.frameworkApp; },
+            get selected() { return this.$store.installer.selectedApps; },
 
-            get customApps() {
-                return this.availableApps.filter(app => app.frappe === 0);
-            },
-
-            localSelectedApps: [],
-            localFrappeVersion: 'version-15',
-            localCustomApps: [],
-            localShowCustomAppDialog: false,
-            appType: 'public',
-            localCustomAppForm: {
-                name: '',
-                githubUrl: '',
-                token: '',
-                branch: 'main',
-                order: null
+            get groupedApps() {
+                const groups = {};
+                for (const app of this.apps) {
+                    (groups[app.category] = groups[app.category] || []).push(app);
+                }
+                return Object.keys(groups)
+                    .sort((a, b) => (CATEGORY_ORDER.indexOf(a) + 99) % 99 - (CATEGORY_ORDER.indexOf(b) + 99) % 99)
+                    .map(category => ({ category, apps: groups[category] }));
             },
 
             init() {
-                this.localSelectedApps = [...this.$store.installer.selectedApps];
-                this.localFrappeVersion = this.$store.installer.frappeVersion;
-                this.localCustomApps = [...this.$store.installer.customApps];
+                const stored = this.$store.installer.frappeVersion;
+                const fallback = (this.versions.find(v => v.is_default) || this.versions[0] || {}).name;
+                this.version = this.versions.some(v => v.name === stored) ? stored : fallback;
+                this.$store.installer.frappeVersion = this.version;
+                this.loadCatalog();
             },
 
-            async addCustomApp() {
-                const appData = {
-                    name: this.localCustomAppForm.name.trim(),
-                    githubUrl: this.localCustomAppForm.githubUrl,
-                    branch: this.localCustomAppForm.branch || 'main'
-                };
+            async loadCatalog() {
+                this.loading = true;
+                this.report = null;
+                try {
+                    const r = await frappe_call(API + 'get_catalog', { frappe_version: this.version }, 'POST');
+                    const catalog = r.message || {};
+                    this.frameworks = catalog.frameworks || [];
+                    this.apps = catalog.apps || [];
+                    const names = this.apps.map(a => a.name);
+                    this.$store.installer.selectedApps = this.selected.filter(n => names.includes(n));
+                    if (!this.frameworks.some(f => f.name === this.frameworkApp)) {
+                        this.$store.installer.frameworkApp = catalog.default_framework || (this.frameworks[0] || {}).name || null;
+                    }
+                } catch (e) {
+                    toast('Could not load the app catalog', { type: 'danger' });
+                } finally {
+                    this.loading = false;
+                }
+            },
 
-                if (this.appType === 'private' || this.localCustomAppForm.order !== null) {
-                    try {
-                        const url = '/api/method/thinknxg_deploy.api.register_custom_app';
-                        const payload = {
-                            app_name: appData.name,
-                            github_url: appData.githubUrl,
-                            branch: appData.branch,
-                            token: this.appType === 'private' ? this.localCustomAppForm.token : null,
-                            order: this.localCustomAppForm.order
-                        };
+            selectVersion(name) {
+                if (this.version === name) return;
+                this.version = name;
+                this.$store.installer.frappeVersion = name;
+                this.loadCatalog();
+            },
 
-                        const response = await frappe_call(url, payload, "POST");
+            selectFramework(name) {
+                this.$store.installer.frameworkApp = name;
+                this.report = null;
+            },
 
-                        if (!response?.message?.success) {
-                            throw new Error(response?.message?.message || "Failed to register custom app");
-                        }
+            isSelected(name) { return this.selected.includes(name); },
 
-                        appData.app_reference_id = response.message.app_reference_id;
-
-                        toast("Custom app registered securely", { type: "success" });
-                    } catch (err) {
-                        toast(err.message || "Failed to register custom app", { type: "danger" });
-                        return;
+            toggleApp(app) {
+                const current = new Set(this.selected);
+                if (current.has(app.name)) {
+                    current.delete(app.name);
+                } else {
+                    current.add(app.name);
+                    // Select required apps that are available in the catalog.
+                    for (const pkg of app.required_apps) {
+                        const dep = this.apps.find(a => a.package === pkg);
+                        if (dep) current.add(dep.name);
                     }
                 }
-
-                this.localCustomApps.push(appData);
-
-                this.localCustomAppForm = { name: '', githubUrl: '', token: '', branch: 'main', order: null };
-                this.appType = 'public';
-                this.localShowCustomAppDialog = false;
-
-                this.syncToStore();
+                this.$store.installer.selectedApps = [...current];
+                this.report = null;
             },
 
-            async removeCustomApp(index) {
-                const app = this.localCustomApps[index];
-
-                if (app && app.app_reference_id) {
-                    try {
-                        const url = '/api/method/thinknxg_deploy.api.delete_custom_app';
-                        const payload = { app_name: app.name };
-
-                        const response = await frappe_call(url, payload, "POST");
-
-                        if (!response?.message?.success) {
-                            throw new Error(response?.message?.message || "Failed to delete custom app");
-                        }
-
-                        toast("Custom app deleted", { type: "success" });
-
-                        this.localCustomApps.splice(index, 1);
-                        this.syncToStore();
-                    } catch (err) {
-                        toast(err.message || "Failed to delete custom app from backend", { type: "warning" });
+            async checkAndContinue() {
+                if (!this.frameworkApp) {
+                    toast('Select a framework source', { type: 'warning' });
+                    return;
+                }
+                this.checking = true;
+                try {
+                    const r = await frappe_call(API + 'check_stack', {
+                        frappe_version: this.version,
+                        framework_app: this.frameworkApp,
+                        apps: this.selected.map(name => ({ app_name: name })),
+                    }, 'POST');
+                    this.report = r.message || { ok: false, errors: [r.exception || 'Compatibility check failed'] };
+                    if (this.report.ok) {
+                        this.$store.installer.selectedApps = this.report.ordered_apps || this.selected;
+                        this.$store.installer.frameworkRef = this.report.framework?.ref || null;
+                        this.nextStep();
                     }
-                } else {
-                    this.localCustomApps.splice(index, 1);
-                    this.syncToStore();
+                } catch (e) {
+                    toast('Compatibility check failed', { type: 'danger' });
+                } finally {
+                    this.checking = false;
                 }
             },
 
-            toggleApp(appName) {
-                const lowerCaseAppName = appName.toLowerCase();
-                if (this.localSelectedApps.includes(lowerCaseAppName)) {
-                    this.localSelectedApps = this.localSelectedApps.filter(name => name !== lowerCaseAppName);
-                } else {
-                    this.localSelectedApps.push(lowerCaseAppName);
+            openDialog() {
+                this.form = emptyForm();
+                this.validation = null;
+                this.showDialog = true;
+            },
+
+            async validateRepo() {
+                this.validating = true;
+                try {
+                    const r = await frappe_call(API + 'validate_repository', {
+                        repo_url: this.form.repoUrl,
+                        ref: this.form.ref || null,
+                        token: this.form.private ? this.form.token : null,
+                        username: this.form.private ? this.form.username : null,
+                    }, 'POST');
+                    this.validation = r.message || { ok: false, message: 'Validation failed' };
+                    const meta = this.validation.metadata;
+                    if (this.validation.ref && !this.form.ref) this.form.ref = this.validation.ref;
+                    if (meta) {
+                        if (!this.form.name) this.form.name = meta.title || meta.package || '';
+                        this.form.isFramework = !!meta.is_framework;
+                        if (meta.ref_type) this.form.refType = meta.ref_type;
+                    }
+                } catch (e) {
+                    this.validation = { ok: false, message: 'Validation failed' };
+                } finally {
+                    this.validating = false;
                 }
-
-                this.syncToStore();
             },
 
-            syncToStore() {
-                this.$store.installer.selectedApps = [...this.localSelectedApps];
-                this.$store.installer.customApps = [...this.localCustomApps];
-                this.$store.installer.frappeVersion = this.localFrappeVersion;
+            async registerApp() {
+                this.registering = true;
+                try {
+                    const r = await frappe_call(API + 'register_custom_app', {
+                        app_name: this.form.name,
+                        repo_url: this.form.repoUrl,
+                        branch: this.form.ref,
+                        ref_type: this.form.refType,
+                        token: this.form.private ? this.form.token : null,
+                        username: this.form.private ? this.form.username : null,
+                        is_framework_source: this.form.isFramework ? 1 : 0,
+                    }, 'POST');
+                    const result = r.message || {};
+                    if (result.status !== 'success') {
+                        throw new Error(result.message || 'Failed to add the app');
+                    }
+                    this.form = emptyForm();
+                    this.showDialog = false;
+                    await this.loadCatalog();
+                    const id = result.app_reference_id;
+                    if (this.frameworks.some(f => f.name === id)) {
+                        this.selectFramework(id);
+                    } else if (this.apps.some(a => a.name === id) && !this.isSelected(id)) {
+                        this.toggleApp(this.apps.find(a => a.name === id));
+                    }
+                    toast(result.existing ? 'App already registered; selected it' : 'App added', { type: 'success' });
+                } catch (e) {
+                    toast(e.message, { type: 'danger' });
+                } finally {
+                    this.registering = false;
+                }
             },
 
-            selectFrappeVersion(version) {
-                this.localFrappeVersion = version;
-                this.syncToStore();
-            }
+            async removeCustomApp(app) {
+                if (!confirm(`Remove ${app.app_name}?`)) return;
+                const r = await frappe_call(API + 'delete_custom_app', { app_reference_id: app.name }, 'POST');
+                if (r.message?.status === 'success') {
+                    this.$store.installer.selectedApps = this.selected.filter(n => n !== app.name);
+                    await this.loadCatalog();
+                    toast('App removed', { type: 'success' });
+                } else {
+                    toast(r.message?.message || 'Could not remove the app', { type: 'danger' });
+                }
+            },
         };
     }
 </script>

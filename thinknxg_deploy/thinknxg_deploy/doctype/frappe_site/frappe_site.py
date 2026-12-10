@@ -306,8 +306,10 @@ class FrappeSite(Document):
 	# Maintenance: versions, updates, backups, upgrades
 	# ------------------------------------------------------------------
 
+	@frappe.whitelist()
 	def refresh_installed_versions(self) -> dict:
 		"""Read `bench version` and the build manifest from the running stack."""
+		self.check_permission("read")
 		result = self._run("inspect_site.yml", timeout=60 * 5)
 		payload = (extract_marker(result, "THINKNXG_INSPECT") or [{}])[0]
 		versions, manifest = {}, {}

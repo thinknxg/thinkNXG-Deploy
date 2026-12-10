@@ -11,7 +11,32 @@ frappe.ui.form.on('Custom Image', {
 			);
 		}
 
-		if (frm.doc.server_name && frm.doc.build_status !== 'Building') {
+		if (!frm.is_new()) {
+			frm.add_custom_button(
+				__('Check Compatibility'),
+				() =>
+					frm
+						.call({ method: 'check_compatibility', doc: frm.doc, freeze: true })
+						.then((r) => {
+							const report = r.message || {};
+							frappe.msgprint({
+								title: report.ok ? __('Compatible') : __('Not compatible'),
+								indicator: report.ok ? 'green' : 'red',
+								message:
+									[...(report.errors || []), ...(report.warnings || [])]
+										.map((m) => frappe.utils.escape_html(m))
+										.join('<br>') || __('All checks passed.'),
+							});
+							frm.reload_doc();
+						}),
+				__('Actions'),
+			);
+		}
+
+		if (
+			frm.doc.server_name &&
+			!['Queued', 'Building'].includes(frm.doc.build_status)
+		) {
 			frm.add_custom_button(
 				__('Build Image'),
 				() => build_custom_image(frm),
@@ -115,17 +140,12 @@ function preview_apps_json(frm) {
 							options: 'JSON',
 							read_only: 1,
 						},
-						{
-							fieldtype: 'Small Text',
-							fieldname: 'base64_preview',
-							label: __('Base64 (first 200 chars)'),
-							read_only: 1,
-						},
 					],
 				});
 
 				let summary_html = `<div class="apps-summary">
-					<p><strong>Total Apps:</strong> ${data.app_count}</p>
+					<p><strong>${__('Framework')}:</strong> ${frappe.utils.escape_html(data.framework?.app || '')} (${frappe.utils.escape_html(data.framework?.ref || '')})</p>
+					<p><strong>${__('Total Apps')}:</strong> ${data.app_count}</p>
 					<table class="table table-bordered">
 						<thead><tr><th>App Name</th><th>Repository</th><th>Branch</th></tr></thead>
 						<tbody>`;
@@ -133,9 +153,9 @@ function preview_apps_json(frm) {
 				for (const app of data.apps_summary) {
 					summary_html += `
 						<tr>
-							<td><code>${app.name}</code></td>
-							<td><small>${app.url}</small></td>
-							<td><span class="badge badge-info">${app.branch}</span></td>
+							<td><code>${frappe.utils.escape_html(app.name)}</code></td>
+							<td><small>${frappe.utils.escape_html(app.url)}</small></td>
+							<td><span class="badge badge-info">${frappe.utils.escape_html(app.branch)}</span></td>
 						</tr>`;
 				}
 
@@ -143,10 +163,6 @@ function preview_apps_json(frm) {
 
 				dialog.set_value('apps_summary', summary_html);
 				dialog.set_value('apps_json', data.apps_json);
-				dialog.set_value(
-					'base64_preview',
-					`${data.apps_json_base64.substring(0, 200)}...`,
-				);
 				dialog.show();
 			} else {
 				frappe.msgprint({

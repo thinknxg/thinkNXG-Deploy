@@ -431,3 +431,131 @@ def check_stack(
 		)
 	except Exception as exc:
 		return {"ok": False, "errors": [redact(str(exc))], "warnings": []}
+
+
+# ---------------------------------------------------------------------------
+# Sites: status, updates, backups, upgrades
+# ---------------------------------------------------------------------------
+
+
+@frappe.whitelist()
+def get_my_sites() -> list[dict]:
+	"""Sites visible to the current user with their apps and maintenance state."""
+	_require_login()
+	sites = frappe.get_list(
+		"Frappe Site",
+		filters={"docstatus": 1},
+		fields=[
+			"name",
+			"site_url",
+			"status",
+			"server_name",
+			"frappe_version",
+			"framework_app",
+			"framework_version_installed",
+			"custom_image",
+			"updates_available",
+			"last_checked_for_updates",
+			"last_backup_at",
+			"last_upgrade",
+			"modified",
+		],
+		order_by="modified desc",
+		limit_page_length=200,
+	)
+	for site in sites:
+		site["apps"] = frappe.get_all(
+			"App Install Item",
+			filters={"parent": site["name"], "parenttype": "Frappe Site"},
+			fields=[
+				"app_name",
+				"ref_type",
+				"ref",
+				"installed_version",
+				"resolved_commit",
+				"update_available",
+				"available_ref",
+			],
+			order_by="idx asc",
+		)
+		site["version_label"] = frappe.db.get_value("App Version", site["frappe_version"], "version")
+		site["running_upgrade"] = frappe.db.get_value(
+			"Site Upgrade",
+			{"site": site["name"], "status": ("not in", ("Draft", "Completed", "Failed", "Rolled Back"))},
+			"name",
+		)
+	return sites
+
+
+@frappe.whitelist(methods=["POST"])
+def check_site_updates(site: str) -> dict:
+	try:
+		return {"status": "success", **frappe.get_doc("Frappe Site", site).check_for_updates()}
+	except Exception as e:
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist(methods=["POST"])
+def backup_site(site: str) -> dict:
+	try:
+		return {"status": "success", **frappe.get_doc("Frappe Site", site).backup_now()}
+	except Exception as e:
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist(methods=["POST"])
+def start_site_upgrade(
+	site: str,
+	apps=None,
+	include_framework: int = 0,
+	framework_target_ref: str | None = None,
+	targets=None,
+	take_backup: int = 1,
+	auto_rollback: int = 1,
+	dry_run: int = 0,
+) -> dict:
+	"""Create a Site Upgrade, run the pre-flight checks and (unless dry_run) start it.
+
+	``apps``: app names to upgrade (empty = all); ``targets``: {app_name: {"ref", "ref_type"}}
+	to move apps to another branch or tag.
+	"""
+	try:
+		apps = frappe.parse_json(apps) if isinstance(apps, str) else (apps or [])
+		targets = frappe.parse_json(targets) if isinstance(targets, str) else (targets or {})
+		doc = frappe.get_doc("Frappe Site", site)
+		name = doc.create_upgrade(apps=apps, include_framework=int(include_framework))
+		upgrade = frappe.get_doc("Site Upgrade", name)
+		upgrade.take_backup = int(take_backup)
+		upgrade.auto_rollback = int(auto_rollback)
+		if framework_target_ref:
+			upgrade.framework_target_ref = framework_target_ref
+		for row in upgrade.apps:
+			target = targets.get(row.app_name)
+			if target and row.upgrade:
+				row.target_ref = target.get("ref") or row.target_ref
+				row.target_ref_type = target.get("ref_type") or row.target_ref_type
+		upgrade.save()
+		report = upgrade.run_checks()
+		if not report.get("ok") or int(dry_run):
+			return {"status": "checked", "upgrade": name, "report": report}
+		upgrade.reload()
+		upgrade.start()
+		return {"status": "queued", "upgrade": name, "report": report}
+	except Exception as e:
+		frappe.db.rollback()
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist()
+def get_upgrade_status(upgrade: str) -> dict:
+	doc = frappe.get_doc("Site Upgrade", upgrade)
+	doc.check_permission("read")
+	return {
+		"name": doc.name,
+		"site": doc.site,
+		"status": doc.status,
+		"log": doc.upgrade_log or "",
+		"backup_path": doc.backup_path,
+		"from_image": doc.from_image,
+		"to_image": doc.to_image,
+	}

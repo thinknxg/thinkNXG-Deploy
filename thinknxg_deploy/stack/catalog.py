@@ -56,7 +56,7 @@ FRAMEWORK_VERSIONS: dict[str, dict] = {
 		"redis_image": "redis:6.2-alpine",
 		"frappe_docker_repo": "https://github.com/frappe/frappe_docker",
 		"frappe_docker_ref": "version-15",
-		"badge_image": "",
+		"badge_image": "/assets/thinknxg_deploy/images/frappe-version-15.svg",
 		"description": "Frappe Framework v15 stack (legacy, kept for existing deployments).",
 	},
 }

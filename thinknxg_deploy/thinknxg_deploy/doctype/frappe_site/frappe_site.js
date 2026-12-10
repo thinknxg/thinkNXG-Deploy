@@ -69,6 +69,8 @@ frappe.ui.form.on('Frappe Site', {
 				.addClass('btn-default');
 		}
 
+		add_maintenance_buttons(frm);
+
 		// (Re)bind clipboard handlers safely on every refresh
 		bind_clipboard_handlers(frm);
 	},
@@ -165,4 +167,87 @@ function call_doc_method(frm, method_name) {
 			console.error(err);
 			frappe.msgprint(err?.message || __('Server call failed'));
 		});
+}
+
+function add_maintenance_buttons(frm) {
+	if (frm.doc.docstatus !== 1) return;
+	const group = __('Maintenance');
+
+	if (['Build Failed'].includes(frm.doc.status) && frm.doc.custom_image) {
+		frm.add_custom_button(
+			__('Rebuild Image'),
+			() =>
+				frappe
+					.xcall(
+						'thinknxg_deploy.thinknxg_deploy.doctype.frappe_site.frappe_site.rebuild_custom_image_for_site',
+						{ site_name: frm.doc.name },
+					)
+					.then((r) => {
+						frappe.show_alert(r.message || __('Rebuild queued'));
+						frm.reload_doc();
+					}),
+			group,
+		);
+	}
+
+	if (frm.doc.status !== 'Deployed') return;
+
+	frm.add_custom_button(
+		__('Check for Updates'),
+		() =>
+			frm
+				.call({ method: 'check_for_updates', doc: frm.doc, freeze: true })
+				.then((r) => {
+					const res = r.message || {};
+					const rows = (res.apps || [])
+						.map(
+							(a) =>
+								`<tr><td>${frappe.utils.escape_html(a.app_name)}</td><td>${frappe.utils.escape_html(a.ref || '')}</td>` +
+								`<td>${a.error ? frappe.utils.escape_html(a.error) : a.update_available ? __('Update available') + (a.ref_type === 'Tag' ? ` → ${frappe.utils.escape_html(a.latest_ref)}` : '') : __('Up to date')}</td></tr>`,
+						)
+						.join('');
+					frappe.msgprint({
+						title: res.updates_available
+							? __('Updates available')
+							: __('Up to date'),
+						message: `<table class="table table-sm"><tr><th>${__('App')}</th><th>${__('Ref')}</th><th>${__('Status')}</th></tr>${rows}</table>`,
+						wide: true,
+					});
+					frm.reload_doc();
+				}),
+		group,
+	);
+
+	frm.add_custom_button(
+		__('Refresh Installed Versions'),
+		() =>
+			frm
+				.call({
+					method: 'refresh_installed_versions',
+					doc: frm.doc,
+					freeze: true,
+				})
+				.then(() => frm.reload_doc()),
+		group,
+	);
+
+	frm.add_custom_button(
+		__('Back Up Now'),
+		() =>
+			frm
+				.call({ method: 'backup_now', doc: frm.doc })
+				.then(() => frappe.show_alert(__('Backup queued'))),
+		group,
+	);
+
+	if (frm.doc.is_custom && frm.doc.custom_image) {
+		frm.add_custom_button(
+			__('Upgrade'),
+			() =>
+				frm.call({ method: 'create_upgrade', doc: frm.doc }).then((r) => {
+					if (r.message) frappe.set_route('Form', 'Site Upgrade', r.message);
+				}),
+			group,
+		);
+	}
 }
