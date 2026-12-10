@@ -1,0 +1,26 @@
+- hosts: all
+  become: true
+  vars:
+    repo_dir: "/home/{{ bench_name }}/"
+    compose_file: "pwd.yml"
+    project_name: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+  tasks:
+
+    - name: Ensure compose file exists
+      ansible.builtin.stat:
+        path: "{{ repo_dir }}/{{ compose_file }}"
+      register: compose_file_stat
+
+    - name: Fail if compose file is missing
+      ansible.builtin.fail:
+        msg: "Compose file {{ repo_dir }}/{{ compose_file }} not found"
+      when: not compose_file_stat.stat.exists
+
+    - name: Run docker compose up (quiet)
+      ansible.builtin.shell: |
+        set -e
+        docker compose -p {{ project_name }} -f {{ compose_file }} up -d --quiet-pull
+      args:
+        chdir: "{{ repo_dir }}"
+        executable: /bin/bash
+

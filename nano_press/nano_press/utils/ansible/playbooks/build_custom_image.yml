@@ -1,0 +1,105 @@
+- hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    build_dir: "/tmp/custom_image_builds"
+    frappe_docker_dir: "/tmp/frappe_docker"
+    build_env_path: "{{ build_dir }}/build.env"
+    default_frappe_app: "https://github.com/frappe/frappe"
+    apps_json_base64: "{{ apps_json_base64 | default(omit) }}"
+    image_name: "{{ image_name }}"
+    # frappe_path: "{{ frappe_path | default(default_frappe_app) }}"
+    frappe_version: "{{ frappe_version | default('version-15') }}"
+    cleanup_tmp_files: true
+    force_build: true
+    build_log_path: "{{ build_dir }}/{{ image_name | regex_replace('/', '_') }}.build.log"
+
+  pre_tasks:
+    - name: Ensure build directory exists
+      ansible.builtin.file:
+        path: "{{ build_dir }}"
+        state: directory
+        mode: "0755"
+
+  tasks:
+    - name: Check docker daemon is available
+      ansible.builtin.command: docker info
+      register: docker_info
+      failed_when: docker_info.rc != 0
+      changed_when: false
+
+    - name: Clone or update frappe_docker repo
+      ansible.builtin.git:
+        repo: "https://github.com/frappe/frappe_docker"
+        dest: "{{ frappe_docker_dir }}"
+        update: yes
+        force: yes
+        accept_hostkey: yes
+
+    - name: Ensure apps_json_base64 is provided
+      ansible.builtin.assert:
+        that:
+          - apps_json_base64 is defined
+          - apps_json_base64 | length > 0
+        fail_msg: "You must supply 'apps_json_base64' (base64 encoded apps.json)."
+
+    - name: Write build.env with APPS_JSON_BASE64 (restricted perms)
+      ansible.builtin.copy:
+        dest: "{{ build_env_path }}"
+        content: "APPS_JSON_BASE64={{ apps_json_base64 }}\n"
+        mode: "0600"
+
+    - name: Check if image already exists
+      ansible.builtin.command: docker images --quiet "{{ image_name }}"
+      register: image_exists
+      failed_when: false
+      changed_when: false
+
+    - name: Debug - image already exists
+      ansible.builtin.debug:
+        msg: "Image {{ image_name }} already exists (id={{ image_exists.stdout }})."
+      when: image_exists.stdout | length > 0 and not force_build
+
+    - name: Build Docker image (layered Containerfile)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ frappe_docker_dir }}"
+        source "{{ build_env_path }}"
+
+        echo "Starting Docker build at $(date)" >> "{{ build_log_path }}"
+        echo "Image tag: {{ image_name }}" >> "{{ build_log_path }}"
+
+        docker build \
+          --build-arg=FRAPPE_PATH="{{ frappe_path | default(default_frappe_app) }}" \
+          --build-arg=FRAPPE_BRANCH="{{ frappe_version }}" \
+          --build-arg=APPS_JSON_BASE64="$APPS_JSON_BASE64" \
+          --tag="{{ image_name }}" \
+          --file=images/layered/Containerfile . 2>&1 | tee -a "{{ build_log_path }}"
+      args:
+        executable: /bin/bash
+      register: docker_build_result
+      failed_when: docker_build_result.rc != 0
+      when: image_exists.stdout | length == 0 or force_build
+
+    - name: Verify image exists after build
+      ansible.builtin.command: docker images --quiet "{{ image_name }}"
+      register: image_verification
+      failed_when: image_verification.stdout == ""
+
+    - name: Optionally remove build.env
+      ansible.builtin.file:
+        path: "{{ build_env_path }}"
+        state: absent
+      when: cleanup_tmp_files
+
+    - name: Show build summary
+      ansible.builtin.debug:
+        msg: |
+          ===== BUILD SUMMARY =====
+          Image: {{ image_name }}
+          Frappe branch: {{ frappe_version }}
+          Build invoked: {{ (image_exists.stdout | length == 0) or force_build }}
+          Build changed: {{ docker_build_result is defined and docker_build_result.rc == 0 }}
+          Image ID: {{ image_verification.stdout }}
+          Build log: {{ build_log_path }}
