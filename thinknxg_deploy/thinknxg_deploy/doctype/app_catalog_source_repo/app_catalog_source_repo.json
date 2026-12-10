@@ -1,0 +1,77 @@
+{
+	"actions": [],
+	"creation": "2026-12-10 12:40:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"repository",
+		"status",
+		"app",
+		"branch",
+		"repo_url",
+		"message"
+	],
+	"fields": [
+		{
+			"fieldname": "repository",
+			"fieldtype": "Data",
+			"label": "Repository",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 3
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Imported\nUpdated\nAlready in Catalog\nNot a Frappe App\nError",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 2
+		},
+		{
+			"fieldname": "app",
+			"fieldtype": "Link",
+			"label": "App",
+			"options": "Apps",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 2
+		},
+		{
+			"fieldname": "branch",
+			"fieldtype": "Data",
+			"label": "Branch",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 1
+		},
+		{
+			"fieldname": "repo_url",
+			"fieldtype": "Data",
+			"label": "Repository URL",
+			"read_only": 1
+		},
+		{
+			"fieldname": "message",
+			"fieldtype": "Small Text",
+			"label": "Message",
+			"read_only": 1,
+			"in_list_view": 1,
+			"columns": 2
+		}
+	],
+	"links": [],
+	"modified": "2026-12-10 12:40:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "App Catalog Source Repo",
+	"owner": "Administrator",
+	"permissions": [],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"istable": 1,
+	"editable_grid": 0
+}

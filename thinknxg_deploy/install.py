@@ -32,10 +32,18 @@ _VERSION_FIELDS = (
 
 def after_install():
 	sync_catalog()
+	_initial_source_sync()
 
 
 def after_migrate():
 	sync_catalog()
+	_initial_source_sync()
+
+
+def _initial_source_sync():
+	from thinknxg_deploy.thinknxg_deploy.utils.catalog_sync import enqueue_initial_syncs
+
+	enqueue_initial_syncs()
 
 
 def sync_catalog():
@@ -72,4 +80,12 @@ def sync_catalog():
 			if frappe.db.exists("App Version", version):
 				doc.append("version_refs", {"frappe_version": version, "ref_type": "Branch", "ref": ref})
 		doc.flags.skip_dns_check = True
+		doc.insert(ignore_permissions=True)
+
+	for source in catalog.DEFAULT_CATALOG_SOURCES:
+		if frappe.db.exists("App Catalog Source", source["source_name"]):
+			continue
+		doc = frappe.new_doc("App Catalog Source")
+		doc.update(source)
+		doc.flags.skip_dns_check = True  # trusted seed data; no network during install
 		doc.insert(ignore_permissions=True)

@@ -1,0 +1,225 @@
+{
+	"actions": [],
+	"creation": "2026-12-10 12:40:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"source_section",
+		"source_name",
+		"enabled",
+		"auto_sync",
+		"column_break_source",
+		"provider",
+		"host",
+		"namespace",
+		"import_section",
+		"app_category",
+		"publisher",
+		"include_forks",
+		"include_archived",
+		"column_break_import",
+		"exclude_repositories",
+		"auth_section",
+		"include_private",
+		"auth_username",
+		"column_break_auth",
+		"access_token",
+		"sync_section",
+		"sync_status",
+		"last_synced_at",
+		"column_break_sync",
+		"sync_summary",
+		"repositories"
+	],
+	"fields": [
+		{
+			"fieldname": "source_section",
+			"fieldtype": "Section Break",
+			"label": "Source"
+		},
+		{
+			"fieldname": "source_name",
+			"fieldtype": "Data",
+			"label": "Source Name",
+			"reqd": 1,
+			"unique": 1
+		},
+		{
+			"fieldname": "enabled",
+			"fieldtype": "Check",
+			"label": "Enabled",
+			"default": "1"
+		},
+		{
+			"fieldname": "auto_sync",
+			"fieldtype": "Check",
+			"label": "Sync Daily",
+			"default": "1",
+			"description": "New repositories are added automatically once a day."
+		},
+		{
+			"fieldname": "column_break_source",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "provider",
+			"fieldtype": "Select",
+			"label": "Git Host Type",
+			"options": "GitHub\nGitLab\nGitea\nBitbucket",
+			"default": "GitHub",
+			"reqd": 1
+		},
+		{
+			"fieldname": "host",
+			"fieldtype": "Data",
+			"label": "Host",
+			"default": "github.com",
+			"description": "github.com, gitlab.com, bitbucket.org or your own server (GitHub Enterprise, GitLab, Gitea / Forgejo)."
+		},
+		{
+			"fieldname": "namespace",
+			"fieldtype": "Data",
+			"label": "Organisation / Group",
+			"reqd": 1,
+			"description": "For example thinknxg. GitLab sub-groups: group/sub-group."
+		},
+		{
+			"fieldname": "import_section",
+			"fieldtype": "Section Break",
+			"label": "Import"
+		},
+		{
+			"fieldname": "app_category",
+			"fieldtype": "Select",
+			"label": "Category for Imported Apps",
+			"options": "Frappe Official\nthinkNXG\nThird Party\nCustom",
+			"default": "Third Party"
+		},
+		{
+			"fieldname": "publisher",
+			"fieldtype": "Data",
+			"label": "Publisher"
+		},
+		{
+			"fieldname": "include_forks",
+			"fieldtype": "Check",
+			"label": "Include Forks",
+			"default": "1"
+		},
+		{
+			"fieldname": "include_archived",
+			"fieldtype": "Check",
+			"label": "Include Archived Repositories",
+			"default": "0"
+		},
+		{
+			"fieldname": "column_break_import",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "exclude_repositories",
+			"fieldtype": "Small Text",
+			"label": "Exclude Repositories",
+			"description": "One repository name or pattern per line, for example *-demo."
+		},
+		{
+			"fieldname": "auth_section",
+			"fieldtype": "Section Break",
+			"label": "Private Repositories",
+			"collapsible": 1
+		},
+		{
+			"fieldname": "include_private",
+			"fieldtype": "Check",
+			"label": "Include Private Repositories",
+			"default": "0",
+			"description": "Needs a read-only access token. Private apps can be used only by System Managers."
+		},
+		{
+			"fieldname": "auth_username",
+			"fieldtype": "Data",
+			"label": "Username",
+			"depends_on": "eval:doc.include_private"
+		},
+		{
+			"fieldname": "column_break_auth",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "access_token",
+			"fieldtype": "Password",
+			"label": "Access Token",
+			"depends_on": "eval:doc.include_private",
+			"mandatory_depends_on": "eval:doc.include_private"
+		},
+		{
+			"fieldname": "sync_section",
+			"fieldtype": "Section Break",
+			"label": "Last Sync"
+		},
+		{
+			"fieldname": "sync_status",
+			"fieldtype": "Select",
+			"label": "Sync Status",
+			"options": "Not Synced\nQueued\nRunning\nSynced\nFailed",
+			"default": "Not Synced",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "last_synced_at",
+			"fieldtype": "Datetime",
+			"label": "Last Synced At",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "column_break_sync",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "sync_summary",
+			"fieldtype": "Small Text",
+			"label": "Summary",
+			"read_only": 1
+		},
+		{
+			"fieldname": "repositories",
+			"fieldtype": "Table",
+			"label": "Repositories",
+			"options": "App Catalog Source Repo",
+			"read_only": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-10 12:40:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "App Catalog Source",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "System Manager",
+			"share": 1,
+			"write": 1
+		},
+		{
+			"read": 1,
+			"role": "thinkNXG Deploy User"
+		}
+	],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"autoname": "field:source_name",
+	"naming_rule": "By fieldname",
+	"title_field": "source_name"
+}

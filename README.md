@@ -25,11 +25,25 @@ Supported ecosystem: **Frappe, ERPNext, thinkNXG and Custom Apps.**
 | --- | --- |
 | `App Version` | A framework version and its build/runtime recipe (`version-16`, `version-15`). |
 | `Apps` | An app or framework source: repository, default branch/tag, per-version refs, optional encrypted token, detected metadata. Category: Framework, Frappe Official, thinkNXG, Third Party or Custom. |
+| `App Catalog Source` | A Git organisation, group or workspace whose Frappe apps are imported into the catalog automatically (seeded: `thinknxg` on GitHub). |
 | `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
 | `Frappe Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
 | `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
 
-The catalog seeded on install contains Frappe (`frappe/frappe`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and ERPNext (`frappe/erpnext`). Anything else is added as a custom app. Seeding never overwrites records you have changed.
+The catalog seeded on install contains Frappe (`frappe/frappe`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and ERPNext (`frappe/erpnext`). Seeding never overwrites records you have changed.
+
+### All thinkNXG apps by default
+
+The **thinkNXG** `App Catalog Source` (GitHub organisation [`thinknxg`](https://github.com/thinknxg)) is seeded and enabled on install. A background job lists every repository in the organisation and adds each one that contains a Frappe app to the catalog, in the *thinkNXG* category; it runs right after install and then daily, and **Sync Now** runs it on demand.
+
+- Every repository is checked with git; repositories without a Frappe app (websites, mobile apps, infrastructure) are skipped and listed in the source's *Repositories* table with the reason.
+- A repository with a `version-16` (or `version-15`) branch uses it for that framework version; otherwise its default branch is used and the compatibility check decides.
+- A framework fork in the organisation (package `frappe`) becomes a framework source; a repository already in the catalog is left as it is.
+- Later syncs add new repositories and refresh detected metadata of apps imported earlier, but never change their name, branch, enabled flag or anything else you edited. Repositories removed from the organisation stay in the catalog.
+- Forks are included and archived repositories are skipped; both are options, and *Exclude Repositories* takes names or patterns such as `*-demo`.
+- Only public repositories are imported unless *Include Private Repositories* is set with a read-only access token; private apps can then be used by System Managers only, like any private source.
+
+Add more sources for other organisations on GitHub (or GitHub Enterprise), GitLab groups, Gitea / Forgejo organisations or Bitbucket workspaces. An app from the organisation that provides the same package as another catalog entry (for example thinkNXG ERP and ERPNext, both `erpnext`) is a separate source: choose one per site; the compatibility check refuses both together.
 
 ### Valid combinations
 
@@ -45,7 +59,7 @@ ERPNext and every other app are independent of the framework source; thinkNXG Fr
 ## Prerequisites
 
 - A bench running Frappe v15 or v16 with the `thinknxg_deploy` app installed. The app itself is compatible with Frappe `>=15,<17`.
-- `git` on the bench host (used for repository validation and update checks).
+- `git` on the bench host (used for repository validation and update checks), and outbound HTTPS to the Git hosts' APIs (`api.github.com` for the default catalog source).
 - A target VM or bare-metal host (Ubuntu 22.04 LTS or newer recommended) with SSH access and a `sudo`-capable user.
 - Ports 22, 80 and 443 open on the target.
 - A domain name for HTTPS (optional; a free `traefik.me` name is used otherwise).

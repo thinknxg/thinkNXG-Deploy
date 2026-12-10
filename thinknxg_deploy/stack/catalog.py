@@ -115,6 +115,27 @@ DEFAULT_APP_SOURCES: list[dict] = [
 ]
 
 
+# Git organisations whose Frappe apps are imported into the catalog
+# automatically (``App Catalog Source``). Every repository is checked; only
+# real Frappe apps are added. Operators can add more sources, disable this one
+# or exclude repositories from the desk.
+DEFAULT_CATALOG_SOURCES: list[dict] = [
+	{
+		"source_name": "thinkNXG",
+		"provider": "GitHub",
+		"host": "github.com",
+		"namespace": "thinknxg",
+		"app_category": CATEGORY_THINKNXG,
+		"publisher": "thinkNXG Technologies",
+		"enabled": 1,
+		"auto_sync": 1,
+		"include_forks": 1,
+		"include_archived": 0,
+		"include_private": 0,
+	},
+]
+
+
 def get_framework_versions(enabled_only: bool = True) -> list[dict]:
 	versions = [deepcopy(v) for v in FRAMEWORK_VERSIONS.values()]
 	if enabled_only:

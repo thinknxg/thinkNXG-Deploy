@@ -25,6 +25,7 @@
 		"git_host",
 		"repository_owner",
 		"repository_name",
+		"catalog_source",
 		"versions_section",
 		"version_refs",
 		"auth_section",
@@ -178,6 +179,15 @@
 			"fieldtype": "Data",
 			"label": "Repository Name",
 			"read_only": 1
+		},
+		{
+			"fieldname": "catalog_source",
+			"fieldtype": "Link",
+			"label": "Imported From",
+			"options": "App Catalog Source",
+			"read_only": 1,
+			"no_copy": 1,
+			"in_standard_filter": 1
 		},
 		{
 			"collapsible": 1,
@@ -335,7 +345,7 @@
 	],
 	"grid_page_length": 50,
 	"links": [],
-	"modified": "2026-12-10 12:00:00.000000",
+	"modified": "2026-12-10 12:40:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Apps",

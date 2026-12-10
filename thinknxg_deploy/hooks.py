@@ -157,7 +157,10 @@ scheduler_events = {
 		"*/5 * * * *": [
 			"thinknxg_deploy.utils.ansible_runner.ping_all_servers",
 		],
-	}
+	},
+	"daily_long": [
+		"thinknxg_deploy.thinknxg_deploy.utils.catalog_sync.sync_due_sources",
+	],
 }
 
 
