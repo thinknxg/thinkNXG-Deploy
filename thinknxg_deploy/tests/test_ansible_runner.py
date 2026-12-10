@@ -14,6 +14,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "thinknxg_deploy" / "utils" / "ansible" / "src" / "AnsibleRunner.py"
 PLAYBOOKS = ROOT / "thinknxg_deploy" / "utils" / "ansible" / "playbooks"
@@ -213,6 +215,45 @@ class PlaybookPortabilityTests(unittest.TestCase):
 		create = text.index('path: "{{ context_dir }}/thinknxg"')
 		copy = text.index('dest: "{{ context_dir }}/thinknxg/{{ item }}"')
 		self.assertLess(create, copy)
+
+	def test_no_lookups_in_play_vars(self):
+		"""A lookup in play vars is re-run by every task (backup_site.yml read the date per task)."""
+		offenders = []
+		for playbook in sorted(PLAYBOOKS.glob("*.yml")):
+			for play in yaml.safe_load(playbook.read_text()) or []:
+				for name, value in (play.get("vars") or {}).items():
+					if isinstance(value, str) and ("lookup(" in value or "query(" in value):
+						offenders.append(f"{playbook.name}: {name}")
+		self.assertEqual(offenders, [])
+
+	def test_failure_text_includes_command_stderr(self):
+		api = load_runner_api()
+		result = {
+			"data": {
+				"raw_json": {
+					"plays": [
+						{
+							"tasks": [
+								{
+									"task": {"name": "Copy backup to host"},
+									"hosts": {
+										"h": {
+											"failed": True,
+											"rc": 1,
+											"msg": "non-zero return code",
+											"stderr": "Error response from daemon: Could not find the file /x",
+										}
+									},
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+		message = api.failure_message(result)
+		self.assertIn("Copy backup to host: non-zero return code", message)
+		self.assertIn("Could not find the file /x", message)
 
 	def test_pyproject_declares_ansible_core(self):
 		pyproject = (ROOT.parent / "pyproject.toml").read_text()

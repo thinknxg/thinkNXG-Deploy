@@ -7,10 +7,16 @@
   vars:
     repo_dir: "/home/{{ bench_name }}"
     compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
-    backup_id: "{{ lookup('pipe', 'date +%Y%m%d%H%M%S') }}"
     container_path: "/home/frappe/frappe-bench/sites/thinknxg-backups/{{ backup_id }}"
     host_path: "{{ repo_dir }}/backups/{{ backup_id }}"
   tasks:
+    # set_fact fixes the value once. As a play var it would be re-templated
+    # (and the date re-read) by every task, so the copy and the report would
+    # point at a different folder than the one bench backup wrote.
+    - name: Fix the backup id for this run
+      ansible.builtin.set_fact:
+        backup_id: "{{ lookup('pipe', 'date +%Y%m%d%H%M%S') }}"
+
     - name: Validate parameters
       ansible.builtin.assert:
         that:
@@ -23,6 +29,12 @@
         bench --site {{ site_url }} backup --with-files --backup-path {{ container_path }}
       args:
         chdir: "{{ repo_dir }}"
+
+    - name: Create backup folder on the host
+      ansible.builtin.file:
+        path: "{{ repo_dir }}/backups"
+        state: directory
+        mode: "0700"
 
     - name: Copy backup to host
       ansible.builtin.command: "{{ compose }} cp backend:{{ container_path }} {{ host_path }}"

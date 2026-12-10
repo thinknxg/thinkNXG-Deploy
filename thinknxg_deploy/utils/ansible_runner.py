@@ -204,12 +204,26 @@ def _host_failure_text(host_result: dict) -> str:
 	items = [i for i in host_result.get("results") or [] if isinstance(i, dict)]
 	seen = []
 	for item in filter(_item_failed, items):
-		text = str(item.get("msg") or item.get("stderr") or "").strip()
+		text = _result_text(item)
 		if text and text not in seen:
 			seen.append(text)
 	if seen:
 		return "; ".join(seen)
-	return str(host_result.get("msg") or host_result.get("stderr") or "").strip()
+	return _result_text(host_result)
+
+
+def _result_text(result: dict) -> str:
+	"""msg of a task result, with the command's own error output when there is one.
+
+	For command/shell tasks Ansible's msg is only "non-zero return code"; the
+	reason is in stderr (or stdout).
+	"""
+	msg = str(result.get("msg") or "").strip()
+	output = str(result.get("stderr") or "").strip() or str(result.get("stdout") or "").strip()
+	if output and "rc" in result:
+		output = "\n".join(output.splitlines()[-15:])
+		return f"{msg} ({output})" if msg else output
+	return msg or output
 
 
 def _item_failed(item: dict) -> bool:
