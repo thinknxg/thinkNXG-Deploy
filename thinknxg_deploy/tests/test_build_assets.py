@@ -303,3 +303,74 @@ class BrandingTests(unittest.TestCase):
 					):
 						offenders.append(f"{rel}:{node.lineno}: {node.value[:100]}")
 		self.assertEqual(offenders, [])
+
+
+class SitePasswordMoveTests(unittest.TestCase):
+	"""The doctype rename must carry the encrypted site passwords along."""
+
+	def test_patch_is_registered_after_model_sync(self):
+		patches = (Path(__file__).resolve().parents[1] / "patches.txt").read_text()
+		post = patches.split("[post_model_sync]", 1)[1]
+		self.assertIn("thinknxg_deploy.patches.v1_1.move_site_passwords", post)
+
+	def test_moves_passwords_without_overwriting(self):
+		import sqlite3
+		import sys
+		import types
+
+		from pypika import Query, Table
+
+		db = sqlite3.connect(":memory:")
+		db.execute("create table __Auth (doctype text, name text, fieldname text, password text)")
+		db.executemany(
+			"insert into __Auth values (?,?,?,?)",
+			[
+				("Frappe Site", "BENCH-0032", "db_password", "old-db"),
+				("Frappe Site", "BENCH-0032", "admin_password", "old-admin"),
+				("Frappe Site", "BENCH-0040", "db_password", "stale"),
+				("thinkNXG Site", "BENCH-0040", "db_password", "kept"),
+			],
+		)
+
+		class Runnable:
+			def __init__(self, query):
+				self.query = query
+
+			def __getattr__(self, attr):
+				value = getattr(self.query, attr)
+				if callable(value):
+					return lambda *a, **k: Runnable(value(*a, **k))
+				return value
+
+			def run(self, as_dict=False):
+				cur = db.execute(self.query.get_sql(quote_char='"'))
+				rows = cur.fetchall()
+				if as_dict:
+					cols = [c[0] for c in cur.description]
+					return [frappe_dict(zip(cols, r, strict=True)) for r in rows]
+				return rows
+
+		class frappe_dict(dict):
+			__getattr__ = dict.get
+
+		fake = types.ModuleType("frappe")
+		fake.qb = types.SimpleNamespace(
+			Table=Table,
+			from_=lambda t: Runnable(Query.from_(t)),
+			update=lambda t: Runnable(Query.update(t)),
+		)
+		sys.modules["frappe"] = fake
+		try:
+			sys.modules.pop("thinknxg_deploy.patches.v1_1.move_site_passwords", None)
+			from thinknxg_deploy.patches.v1_1 import move_site_passwords
+
+			move_site_passwords.move_passwords()
+		finally:
+			sys.modules.pop("frappe", None)
+			sys.modules.pop("thinknxg_deploy.patches.v1_1.move_site_passwords", None)
+
+		rows = set(db.execute("select doctype, name, fieldname, password from __Auth"))
+		self.assertIn(("thinkNXG Site", "BENCH-0032", "db_password", "old-db"), rows)
+		self.assertIn(("thinkNXG Site", "BENCH-0032", "admin_password", "old-admin"), rows)
+		self.assertIn(("thinkNXG Site", "BENCH-0040", "db_password", "kept"), rows)
+		self.assertNotIn(("thinkNXG Site", "BENCH-0040", "db_password", "stale"), rows)
