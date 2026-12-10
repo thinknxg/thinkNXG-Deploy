@@ -1,6 +1,7 @@
 import frappe
 
 from thinknxg_deploy.thinknxg_deploy.doctype.server.server import Server
+from thinknxg_deploy.thinknxg_deploy.utils import sources
 from thinknxg_deploy.thinknxg_deploy.utils.web import require_login
 
 
@@ -25,12 +26,13 @@ def get_user_servers():
 
 
 def get_apps():
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Apps",
 		filters={"is_public": 1, "enabled": 1, "is_framework": 0},
 		fields=["name", "app_name", "branch", "repo_url", "scrubbed_name", "app_category", "app_logo"],
-		order_by="`order` asc, app_name asc",
+		order_by="app_name asc",
 	)
+	return sources.sort_by_catalog_order(rows)
 
 
 def get_frappe_versions():

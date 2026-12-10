@@ -218,3 +218,24 @@ class TestStackManifest(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class QueryArgumentTests(unittest.TestCase):
+	def test_no_backticks_in_query_arguments(self):
+		"""Frappe v16's query builder rejects backtick-quoted names in order_by/fields/group_by.
+
+		Regression: /self-host failed with "Order By has invalid backtick notation: `order`".
+		"""
+		import re
+		from pathlib import Path
+
+		app_root = Path(__file__).resolve().parents[1]
+		pattern = re.compile(r"""\b(order_by|group_by|fields|pluck)\s*=\s*[\[(]?[^\n]*`""")
+		offenders = []
+		for path in app_root.rglob("*.py"):
+			if "tests" in path.parts:
+				continue
+			for number, line in enumerate(path.read_text().splitlines(), 1):
+				if pattern.search(line):
+					offenders.append(f"{path.relative_to(app_root)}:{number}")
+		self.assertEqual(offenders, [])

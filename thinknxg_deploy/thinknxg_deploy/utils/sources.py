@@ -57,6 +57,30 @@ def get_version(name: str | None = None):
 	return doc
 
 
+def sort_by_catalog_order(names_or_rows: list, name_key: str = "name", label_key: str | None = "app_name"):
+	"""Sort Apps names (or rows) by their ``order`` field, then by label.
+
+	``order`` is a reserved SQL word. Frappe v16's query builder rejects it
+	backtick-quoted in ``order_by`` and v15 needs it quoted, so the column is
+	read through ``frappe.qb`` (which quotes identifiers itself) and the sort
+	happens here.
+	"""
+	apps = frappe.qb.DocType("Apps")
+	rows = frappe.qb.from_(apps).select(apps.name, apps.field("order"), apps.app_name).run()
+	rank = {name: (order or 0, (label or "").lower()) for name, order, label in rows}
+
+	def key(entry):
+		if isinstance(entry, str):
+			return rank.get(entry, (0, entry.lower()))
+		name = entry.get(name_key)
+		order, label = rank.get(name, (0, ""))
+		if label_key and entry.get(label_key):
+			label = str(entry.get(label_key)).lower()
+		return (order, label)
+
+	return sorted(names_or_rows, key=key)
+
+
 def get_default_version_name() -> str:
 	return (
 		frappe.db.get_value("App Version", {"is_default": 1, "enabled": 1}, "name")

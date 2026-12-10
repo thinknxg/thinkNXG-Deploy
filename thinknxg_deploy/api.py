@@ -174,8 +174,8 @@ def get_catalog(frappe_version: str | None = None) -> dict:
 		order_by="major desc",
 	)
 	frappe_version = frappe_version or sources.get_default_version_name()
-	names = frappe.get_list(
-		"Apps", filters={"enabled": 1}, pluck="name", order_by="`order` asc, app_name asc"
+	names = sources.sort_by_catalog_order(
+		frappe.get_list("Apps", filters={"enabled": 1}, pluck="name", order_by="app_name asc")
 	)
 	frameworks, apps = [], []
 	for name in names:
