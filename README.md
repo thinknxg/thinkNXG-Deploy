@@ -1,20 +1,20 @@
 # thinkNXG
 
-**thinkNXG Frappe & ERPNext Deployment Manager** — deploy, upgrade and maintain self-hosted Frappe Version 16 stacks from your desk.
+**thinkNXG & thinkNXG ERP Deployment Manager** — deploy, upgrade and maintain self-hosted thinkNXG Version 16 stacks from your desk.
 
-<img src="thinknxg_deploy/public/images/frappe-version-16.svg" alt="Frappe Version 16" height="24">
+<img src="thinknxg_deploy/public/images/thinkNXG-version-16.svg" alt="thinkNXG Version 16" height="24">
 
 thinkNXG automates the full lifecycle of a self-hosted deployment: connecting a fresh server, building a Docker image with the framework and apps you choose, deploying the site behind Traefik, and later checking for updates, taking backups and upgrading with automatic rollback. Every step runs through Ansible and is logged.
 
-Supported ecosystem: **Frappe, ERPNext, thinkNXG and Custom Apps.**
+Supported ecosystem: **thinkNXG, thinkNXG ERP, thinkNXG and Custom Apps.**
 
 ## Features
 
-- **Framework versions** – Frappe Version 16 (default) and Version 15, each with its own recipe (Python, Node, base image, MariaDB, Redis, frappe_docker reference). Versions are records (`App Version`), so new versions are configuration, not code.
-- **Framework sources** – install on the official Frappe Framework or on [thinkNXG Framework](https://github.com/thinknxg/thinkNXG/tree/version-16), or register your own fork. A framework source replaces the framework; it is never installed as an extra app.
+- **Framework versions** – thinkNXG Version 16 (default) and Version 15, each with its own recipe (Python, Node, base image, MariaDB, Redis, thinkNXG_docker reference). Versions are records (`App Version`), so new versions are configuration, not code.
+- **Framework sources** – install on the official thinkNXG Framework or on [thinkNXG Framework](https://github.com/thinknxg/thinkNXG/tree/version-16), or register your own fork. A framework source replaces the framework; it is never installed as an extra app.
 - **Apps from any Git host** – GitHub, GitLab, Bitbucket or self-hosted, any organisation, public or private, by branch or tag. Paste a web link such as `…/tree/version-16` and the branch is picked up.
-- **Detected metadata** – package name, title, version, `required_apps`, Frappe requirement (`[tool.bench.frappe-dependencies]`), Python and Node requirements and the exact commit are read from the repository (files are parsed, never executed).
-- **Compatibility checks before every build and upgrade** – framework major version, Python version, each app's Frappe requirement, missing or circular dependencies, duplicate packages and non-Frappe repositories. Apps are installed in dependency order.
+- **Detected metadata** – package name, title, version, `required_apps`, thinkNXG requirement (`[tool.bench.thinkNXG-dependencies]`), Python and Node requirements and the exact commit are read from the repository (files are parsed, never executed).
+- **Compatibility checks before every build and upgrade** – framework major version, Python version, each app's thinkNXG requirement, missing or circular dependencies, duplicate packages and non-thinkNXG repositories. Apps are installed in dependency order.
 - **Reproducible images** – every build gets a unique tag, records the commit and version of every app, and can pin individual apps to a commit.
 - **Updates and upgrades** – detect new commits on branches and newer release tags, upgrade single apps or the whole stack (including the framework), with a mandatory pre-flight check, backup, maintenance mode, migrate, health check and automatic rollback.
 - **Operations** – server preparation (Docker, Compose, Traefik, Let's Encrypt), scheduled server health checks, start/stop/restart/remove, backups on demand, and an `Ansible Log` for every run.
@@ -24,41 +24,41 @@ Supported ecosystem: **Frappe, ERPNext, thinkNXG and Custom Apps.**
 | DocType | Purpose |
 | --- | --- |
 | `App Version` | A framework version and its build/runtime recipe (`version-16`, `version-15`). |
-| `Apps` | An app or framework source: repository, default branch/tag, per-version refs, optional encrypted token, detected metadata. Category: Framework, Frappe Official, thinkNXG, Third Party or Custom. |
-| `App Catalog Source` | A Git organisation, group or workspace whose Frappe apps are imported into the catalog automatically (seeded: `thinknxg` on GitHub). |
+| `Apps` | An app or framework source: repository, default branch/tag, per-version refs, optional encrypted token, detected metadata. Category: Framework, thinkNXG Official, thinkNXG, Third Party or Custom. |
+| `App Catalog Source` | A Git organisation, group or workspace whose thinkNXG apps are imported into the catalog automatically (seeded: `thinknxg` on GitHub). |
 | `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
 | `thinkNXG Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
 | `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
 
-The catalog seeded on install contains Frappe (`frappe/frappe`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and ERPNext (`frappe/erpnext`). Seeding never overwrites records you have changed.
+The catalog seeded on install contains thinkNXG (`thinkNXG/thinkNXG`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and thinkNXG ERP (`thinkNXG/thinkNXG ERP`). Seeding never overwrites records you have changed.
 
 ### All thinkNXG apps by default
 
-The **thinkNXG** `App Catalog Source` (GitHub organisation [`thinknxg`](https://github.com/thinknxg)) is seeded and enabled on install. A background job lists every repository in the organisation and adds each one that contains a Frappe app to the catalog, in the *thinkNXG* category; it runs right after install and then daily, and **Sync Now** runs it on demand.
+The **thinkNXG** `App Catalog Source` (GitHub organisation [`thinknxg`](https://github.com/thinknxg)) is seeded and enabled on install. A background job lists every repository in the organisation and adds each one that contains a thinkNXG app to the catalog, in the *thinkNXG* category; it runs right after install and then daily, and **Sync Now** runs it on demand.
 
-- Every repository is checked with git; repositories without a Frappe app (websites, mobile apps, infrastructure) are skipped and listed in the source's *Repositories* table with the reason.
+- Every repository is checked with git; repositories without a thinkNXG app (websites, mobile apps, infrastructure) are skipped and listed in the source's *Repositories* table with the reason.
 - A repository with a `version-16` (or `version-15`) branch uses it for that framework version; otherwise its default branch is used and the compatibility check decides.
-- A framework fork in the organisation (package `frappe`) becomes a framework source; a repository already in the catalog is left as it is.
+- A framework fork in the organisation (package `thinkNXG`) becomes a framework source; a repository already in the catalog is left as it is.
 - Later syncs add new repositories and refresh detected metadata of apps imported earlier, but never change their name, branch, enabled flag or anything else you edited. Repositories removed from the organisation stay in the catalog.
 - Forks are included and archived repositories are skipped; both are options, and *Exclude Repositories* takes names or patterns such as `*-demo`.
 - Only public repositories are imported unless *Include Private Repositories* is set with a read-only access token; private apps can then be used by System Managers only, like any private source.
 
-Add more sources for other organisations on GitHub (or GitHub Enterprise), GitLab groups, Gitea / Forgejo organisations or Bitbucket workspaces. An app from the organisation that provides the same package as another catalog entry (for example thinkNXG ERP and ERPNext, both `erpnext`) is a separate source: choose one per site; the compatibility check refuses both together.
+Add more sources for other organisations on GitHub (or GitHub Enterprise), GitLab groups, Gitea / Forgejo organisations or Bitbucket workspaces. An app from the organisation that provides the same package as another catalog entry (for example thinkNXG ERP and thinkNXG ERP, both `thinkNXG ERP`) is a separate source: choose one per site; the compatibility check refuses both together.
 
 ### Valid combinations
 
 | Framework source | Apps | Result |
 | --- | --- | --- |
-| Frappe `version-16` | — | Frappe Framework only |
-| Frappe `version-16` | ERPNext, custom apps | Frappe + ERPNext (+ custom) |
 | thinkNXG `version-16` | — | thinkNXG Framework only |
-| thinkNXG `version-16` | ERPNext, custom apps | thinkNXG Framework + ERPNext (+ custom) |
+| thinkNXG `version-16` | thinkNXG ERP, custom apps | thinkNXG + thinkNXG ERP (+ custom) |
+| thinkNXG `version-16` | — | thinkNXG Framework only |
+| thinkNXG `version-16` | thinkNXG ERP, custom apps | thinkNXG Framework + thinkNXG ERP (+ custom) |
 
-ERPNext and every other app are independent of the framework source; thinkNXG Framework is not a replacement for ERPNext.
+thinkNXG ERP and every other app are independent of the framework source; thinkNXG Framework is not a replacement for thinkNXG ERP.
 
 ## Prerequisites
 
-- A bench running Frappe v15 or v16 with the `thinknxg_deploy` app installed. The app itself is compatible with Frappe `>=15,<17`.
+- A bench running thinkNXG v15 or v16 with the `thinknxg_deploy` app installed. The app itself is compatible with thinkNXG `>=15,<17`.
 - Ansible on the bench host. `ansible-core` is a declared dependency, so `bench get-app` installs it into the bench's virtualenv; workers find it there even when `env/bin` is not on PATH. On a bench where the app was added before this dependency existed, run `bench setup requirements` (or `./env/bin/pip install ansible-core`) and `bench restart`. Only `ansible.builtin` modules are used, so no Ansible collections are needed.
 - `git` on the bench host (used for repository validation and update checks), and outbound HTTPS to the Git hosts' APIs (`api.github.com` for the default catalog source).
 - A target VM or bare-metal host (Ubuntu 22.04 LTS or newer recommended) with SSH access and a `sudo`-capable user.
@@ -94,7 +94,7 @@ Add a custom app from the installer (**Add Custom App or Framework Fork**) or as
 - **Private repositories** – supply an access token (and, if your host needs it, a username; defaults are `x-access-token` for GitHub, `oauth2` for GitLab, `x-token-auth` for Bitbucket). Tokens are stored in an encrypted Password field.
 - **SSH deploy keys** – see below.
 - **Per-version refs** – on the `Apps` record, the *Version References* table maps each framework version to the branch or tag to use.
-- **Framework forks** – a repository providing the `frappe` package is registered as a framework source and offered next to Frappe and thinkNXG.
+- **Framework forks** – a repository providing the `thinkNXG` package is registered as a framework source and offered next to thinkNXG and thinkNXG.
 
 Private sources can only be used by the user who added them and by System Managers. Deploy users can edit only the sources they created.
 
@@ -132,11 +132,11 @@ Upgrading without a backup is possible but must be chosen explicitly; such upgra
 
 ## Build pipeline
 
-Images are built on the target server with `docker buildx` from a Containerfile shipped with this app (`thinknxg_deploy/utils/ansible/files/Containerfile`), using the build stages and resources of the configured [frappe_docker](https://github.com/frappe/frappe_docker) reference (`main` for v16, `version-15` for v15).
+Images are built on the target server with `docker buildx` from a Containerfile shipped with this app (`thinknxg_deploy/utils/ansible/files/Containerfile`), using the build stages and resources of the configured [thinkNXG_docker](https://github.com/thinkNXG/thinkNXG_docker) reference (`main` for v16, `version-15` for v15).
 
 - The base image tag comes from the version recipe, independently of the framework branch, so tags and forks build correctly.
 - `apps.json` and the framework repository URL are passed as BuildKit secrets, so tokens never end up in image layers, build arguments or logs.
-- After `bench init`, `stack_manifest.py` pins requested commits (reinstalling requirements and rebuilding assets when anything changed) and writes `/home/frappe/frappe-bench/thinknxg-build.json` with the repository, branch, commit and version of every app.
+- After `bench init`, `stack_manifest.py` pins requested commits (reinstalling requirements and rebuilding assets when anything changed) and writes `/home/thinkNXG/thinkNXG-bench/thinknxg-build.json` with the repository, branch, commit and version of every app.
 
 ### Version recipes
 
@@ -144,13 +144,13 @@ Images are built on the target server with `docker buildx` from a Containerfile 
 | --- | --- | --- |
 | Python | 3.14 | 3.11 |
 | Node | 24 | 20 |
-| Base image | `frappe/build:version-16`, `frappe/base:version-16` | `frappe/build:version-15`, `frappe/base:version-15` |
-| frappe_docker | `main` | `version-15` |
+| Base image | `thinkNXG/build:version-16`, `thinkNXG/base:version-16` | `thinkNXG/build:version-15`, `thinkNXG/base:version-15` |
+| thinkNXG_docker | `main` | `version-15` |
 | MariaDB | `mariadb:11.8` (`--innodb-snapshot-isolation=OFF`) | `mariadb:10.6` |
 | Redis | `redis:8.6-alpine` | `redis:6.2-alpine` |
-| Default prebuilt image | `frappe/erpnext:v16.63.0` | `frappe/erpnext:v15.76.0` |
+| Default prebuilt image | `thinkNXG/thinkNXG ERP:v16.63.0` | `thinkNXG/thinkNXG ERP:v15.76.0` |
 
-These values come from the frappe_docker v16 setup and can be changed per `App Version` record. Existing v15 sites keep their recipe; nothing is upgraded implicitly.
+These values come from the thinkNXG_docker v16 setup and can be changed per `App Version` record. Existing v15 sites keep their recipe; nothing is upgraded implicitly.
 
 ## Security
 
@@ -169,9 +169,9 @@ python -m pytest -q          # stack library, compose template, build script (no
 bench --site test_site run-tests --app thinknxg_deploy   # doctype tests
 ```
 
-The framework-independent logic (URL and ref validation, metadata parsing, compatibility planning, redaction) lives in `thinknxg_deploy/stack/` and has no Frappe dependency.
+The framework-independent logic (URL and ref validation, metadata parsing, compatibility planning, redaction) lives in `thinknxg_deploy/stack/` and has no thinkNXG dependency.
 
-CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check of every playbook, and installs the app on Frappe `version-16` and `version-15` benches to run the doctype tests. Linters run in `linter.yml`.
+CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check of every playbook, and installs the app on thinkNXG `version-16` and `version-15` benches to run the doctype tests. Linters run in `linter.yml`.
 
 ### Known limitations
 
@@ -181,8 +181,7 @@ CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check 
 
 ## Trademarks
 
-Frappe, Frappe Framework and ERPNext are trademarks of Frappe Technologies Pvt. Ltd. and are used here only to identify compatible software. The "Frappe Version 16" badge is a plain text label and does not use the Frappe logo. thinkNXG is not affiliated with or endorsed by Frappe Technologies.
-
+thinkNXG, thinkNXG Framework and thinkNXG ERP are trademarks of thinkNXG Technologies Pvt. Ltd. and are used here only to identify compatible software. The "thinkNXG Version 16" badge is a plain text label and does not use the thinkNXG logo.
 ## Support
 
 - Issues and feature requests: <https://github.com/thinknxg/thinkNXG-Press/issues>
@@ -194,4 +193,4 @@ Share deployment logs only after checking them for secrets.
 
 ## License
 
-MIT. Portions copyright (c) 2025 Venkatesh M and contributors (Nano Press).
+MIT.
