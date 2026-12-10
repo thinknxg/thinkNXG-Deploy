@@ -159,7 +159,7 @@ CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check 
 
 ### Known limitations
 
-- Building images and deploying requires a server with Docker; these paths are covered by Ansible syntax checks and unit tests of the template and build scripts, not by an end-to-end test in CI. Git over SSH (deploy key, pinned host key, per-source build aliases) is tested against a local `sshd`; `docker buildx` itself is not run in CI.
+- Building images and deploying requires a server with Docker; these paths are covered by Ansible syntax checks and unit tests of the template and build scripts, not by an end-to-end test in CI. Git over SSH (deploy key, pinned host key, per-source build aliases) is tested against a local `sshd`; `docker buildx` itself is not run in CI; use the checklist in [docs/testing-on-a-server.md](docs/testing-on-a-server.md) on a test server.
 - `bench get-app` cannot clone a bare commit, so pinning works by building from a branch or tag and checking out the commit afterwards; the commit must be reachable from the remote.
 - Backups and upgrades apply to sites deployed from a thinkNXG custom image.
 
