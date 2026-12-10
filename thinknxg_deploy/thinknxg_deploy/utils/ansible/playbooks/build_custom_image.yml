@@ -76,6 +76,12 @@
             force: true
             accept_hostkey: true
 
+        - name: Create thinkNXG folder in build context
+          ansible.builtin.file:
+            path: "{{ context_dir }}/thinknxg"
+            state: directory
+            mode: "0755"
+
         - name: Copy thinkNXG Containerfile into build context
           ansible.builtin.copy:
             src: "{{ playbook_dir }}/../files/{{ item }}"

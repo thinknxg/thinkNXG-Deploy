@@ -30,6 +30,8 @@ class RunResult:
 		return json.dumps(asdict(self), ensure_ascii=False, indent=2)
 
 
+CALLBACK_PLUGINS_DIR = Path(__file__).resolve().parent.parent / "callback_plugins"
+
 ANSIBLE_MISSING_MESSAGE = (
 	"{binary} was not found on this server. thinkNXG Deploy needs Ansible to run playbooks. "
 	"From the bench directory run `bench setup requirements` (or `./env/bin/pip install ansible-core`), "
@@ -75,8 +77,13 @@ class AnsibleOps:
 
 		self.base_env = os.environ.copy()
 		self.base_env["ANSIBLE_HOST_KEY_CHECKING"] = "True" if host_key_checking else "False"
-		self.base_env["ANSIBLE_STDOUT_CALLBACK"] = "json"
-		self.base_env.setdefault("ANSIBLE_LOAD_CALLBACK_PLUGINS", "True")
+		# Our own JSON callback (callback_plugins/thinknxg_json.py): ansible-core
+		# has no JSON stdout callback without the ansible.posix collection.
+		self.base_env["ANSIBLE_STDOUT_CALLBACK"] = "thinknxg_json"
+		self.base_env["ANSIBLE_CALLBACK_PLUGINS"] = os.pathsep.join(
+			p for p in (str(CALLBACK_PLUGINS_DIR), self.base_env.get("ANSIBLE_CALLBACK_PLUGINS")) if p
+		)
+		self.base_env["ANSIBLE_LOAD_CALLBACK_PLUGINS"] = "True"
 		self.default_timeout = default_timeout
 
 	def run_playbook(
