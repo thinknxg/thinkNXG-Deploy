@@ -73,13 +73,31 @@ Default login on the new site: `Administrator` and the generated password shown 
 
 Add a custom app from the installer (**Add Custom App or Framework Fork**) or as an `Apps` record in the desk.
 
-- **Repository URL** – any `https://` Git URL. SSH URLs, credentials inside URLs, `file://` and other schemes are rejected. Hosts on private or loopback networks are blocked unless the site config sets `thinknxg_allow_private_git_hosts: 1`.
+- **Repository URL** – any `https://` or SSH Git URL (`git@host:owner/repo.git`, `ssh://git@host:2222/owner/repo.git`). Credentials inside URLs, `git://`, `file://`, `ext::` and other schemes are rejected. Hosts on private or loopback networks are blocked unless the site config sets `thinknxg_allow_private_git_hosts: 1`.
 - **Branch or tag** – validated against git's reference rules; **Check Repository** lists the branches and tags it finds.
 - **Private repositories** – supply an access token (and, if your host needs it, a username; defaults are `x-access-token` for GitHub, `oauth2` for GitLab, `x-token-auth` for Bitbucket). Tokens are stored in an encrypted Password field.
+- **SSH deploy keys** – see below.
 - **Per-version refs** – on the `Apps` record, the *Version References* table maps each framework version to the branch or tag to use.
 - **Framework forks** – a repository providing the `frappe` package is registered as a framework source and offered next to Frappe and thinkNXG.
 
 Private sources can only be used by the user who added them and by System Managers. Deploy users can edit only the sources they created.
+
+### SSH deploy keys
+
+Enter an SSH repository URL to use a deploy key instead of a token. SSH sources are always private sources.
+
+1. **Generate deploy key** creates an Ed25519 key. Add the public key shown as a **read-only deploy key** on the repository (GitHub: *Settings → Deploy keys*; GitLab: *Settings → Repository → Deploy keys*). You can paste an existing unencrypted key instead; keys protected by a passphrase are refused because builds run unattended.
+2. **Fetch Host Keys** looks up the Git server's host keys with `ssh-keyscan` and shows their SHA256 fingerprints. Compare them with the ones your host publishes (for example GitHub's *SSH key fingerprints* page) before pinning them, or paste `known_hosts` lines yourself. Every later connection uses `StrictHostKeyChecking=yes` against these pinned keys only, so a changed or spoofed host key stops the clone.
+3. **Check Repository** clones over SSH to confirm the key works and detect the app's metadata.
+
+How keys are handled:
+
+- The private key is encrypted with the site's encryption key, kept in a hidden field no role can read, and never returned to the browser; only the public key and fingerprint are shown. Keys generated in the installer wait in the cache, encrypted and bound to the user, for at most an hour until the app is added.
+- On the controller, git runs ssh with only that key (`IdentitiesOnly`, no agent, no `~/.ssh/config`, no password prompts, no forwarding). The key and `known_hosts` are written with mode `0600` to a temporary directory that is deleted after each command.
+- In image builds, every SSH source gets a build-only host alias with its own key, because GitHub and most hosts accept a deploy key for one repository only. Keys and host keys reach the build as the `ssh_bundle` BuildKit secret. The ssh configuration is created in `/tmp` and removed in the same build step, so no key reaches an image layer. `openssh-client` is added to the builder stage only when a source uses SSH. The build manifest records the real repository URL, not the alias.
+- Private key blocks are masked in build logs, error messages and API responses.
+
+The controller (the machine running this app) needs `openssh-client` (`ssh`, `ssh-keyscan`) for SSH sources.
 
 ## Updates, backups and upgrades
 
@@ -121,7 +139,7 @@ These values come from the frappe_docker v16 setup and can be changed per `App V
 ## Security
 
 - Repository URLs, refs, app names, image names, domains and SSH parameters are validated before use.
-- Git runs without a shell, with an isolated configuration, no credential helpers, hooks disabled and only HTTPS allowed; tokens are supplied through `GIT_ASKPASS`, never on the command line.
+- Git runs without a shell, with an isolated configuration, no credential helpers, hooks disabled and only the repository's own protocol (HTTPS or SSH) allowed; tokens are supplied through `GIT_ASKPASS`, never on the command line, and SSH uses a locked-down command with pinned host keys (see *SSH deploy keys*).
 - Tokens, passwords and `apps.json` are redacted from Ansible logs, error messages and API responses. Secret files on the server are created with mode `0600` and deleted after the build. Ansible tasks that handle secrets use `no_log`.
 - All API endpoints require a logged-in user and check document permissions; running arbitrary playbooks is no longer exposed as an API.
 - Existing plaintext tokens are moved to encrypted storage by a patch.
@@ -141,8 +159,7 @@ CI (`.github/workflows/ci.yml`) runs the unit tests and an Ansible syntax check 
 
 ### Known limitations
 
-- Building images and deploying requires a server with Docker; these paths are covered by Ansible syntax checks and unit tests of the template and build script, not by an end-to-end test in CI.
-- Only HTTPS Git access is supported (no SSH deploy keys).
+- Building images and deploying requires a server with Docker; these paths are covered by Ansible syntax checks and unit tests of the template and build scripts, not by an end-to-end test in CI. Git over SSH (deploy key, pinned host key, per-source build aliases) is tested against a local `sshd`; `docker buildx` itself is not run in CI.
 - `bench get-app` cannot clone a bare commit, so pinning works by building from a branch or tag and checking out the commit afterwards; the commit must be reachable from the remote.
 - Backups and upgrades apply to sites deployed from a thinkNXG custom image.
 

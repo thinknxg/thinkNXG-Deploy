@@ -31,6 +31,13 @@
 		"auth_username",
 		"column_break_auth",
 		"pat_token",
+		"ssh_section",
+		"ssh_public_key",
+		"ssh_key_fingerprint",
+		"ssh_private_key_encrypted",
+		"column_break_ssh",
+		"ssh_known_hosts",
+		"ssh_host_fingerprints",
 		"metadata_section",
 		"validation_status",
 		"last_validated_at",
@@ -129,7 +136,7 @@
 			"label": "Repository"
 		},
 		{
-			"description": "Any HTTPS Git URL, e.g. https://github.com/thinknxg/thinkNXG",
+			"description": "HTTPS (https://host/owner/repo) or SSH (git@host:owner/repo.git, ssh://git@host:2222/owner/repo.git) URL of any Git host.",
 			"fieldname": "repo_url",
 			"fieldtype": "Data",
 			"label": "Repository URL",
@@ -186,10 +193,10 @@
 			"options": "App Version Ref"
 		},
 		{
-			"depends_on": "eval:!doc.is_public",
+			"depends_on": "eval:!doc.is_public && !(doc.repo_url||'').startsWith('ssh://')",
 			"fieldname": "auth_section",
 			"fieldtype": "Section Break",
-			"label": "Authentication"
+			"label": "Access Token"
 		},
 		{
 			"description": "Leave blank for provider default (GitHub: x-access-token, GitLab: oauth2, Bitbucket: x-token-auth)",
@@ -206,7 +213,57 @@
 			"fieldtype": "Password",
 			"label": "Access Token",
 			"length": 500,
-			"mandatory_depends_on": "eval:!doc.is_public"
+			"mandatory_depends_on": "eval:!doc.is_public && !(doc.repo_url||'').startsWith('ssh://')"
+		},
+		{
+			"fieldname": "ssh_section",
+			"fieldtype": "Section Break",
+			"label": "SSH Deploy Key",
+			"depends_on": "eval:(doc.repo_url||'').startsWith('ssh://')",
+			"description": "Add the public key as a read-only deploy key on the repository. The private key is stored encrypted and is never shown again."
+		},
+		{
+			"fieldname": "ssh_public_key",
+			"fieldtype": "Small Text",
+			"label": "Public Key (add as deploy key)",
+			"read_only": 1,
+			"no_copy": 1
+		},
+		{
+			"fieldname": "ssh_key_fingerprint",
+			"fieldtype": "Data",
+			"label": "Key Fingerprint",
+			"read_only": 1,
+			"no_copy": 1
+		},
+		{
+			"fieldname": "ssh_private_key_encrypted",
+			"fieldtype": "Long Text",
+			"label": "Private Key (encrypted)",
+			"hidden": 1,
+			"read_only": 1,
+			"permlevel": 1,
+			"no_copy": 1,
+			"print_hide": 1,
+			"report_hide": 1
+		},
+		{
+			"fieldname": "column_break_ssh",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "ssh_known_hosts",
+			"fieldtype": "Small Text",
+			"label": "Pinned Host Keys (known_hosts)",
+			"no_copy": 1,
+			"description": "Use Fetch Host Keys and compare the fingerprints with the ones your Git host publishes, or paste known_hosts lines."
+		},
+		{
+			"fieldname": "ssh_host_fingerprints",
+			"fieldtype": "Small Text",
+			"label": "Host Key Fingerprints",
+			"read_only": 1,
+			"no_copy": 1
 		},
 		{
 			"collapsible": 1,
@@ -278,7 +335,7 @@
 	],
 	"grid_page_length": 50,
 	"links": [],
-	"modified": "2026-12-10 10:00:00.000000",
+	"modified": "2026-12-10 12:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Apps",

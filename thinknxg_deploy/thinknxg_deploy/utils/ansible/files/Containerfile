@@ -9,7 +9,9 @@
 #   * the base image tag is independent from the framework ref, so custom
 #     branches and release tags (e.g. v16.63.2) can be built;
 #   * apps / framework can be pinned to an exact commit, and a build manifest
-#     (thinknxg-build.json) records the commit of every app.
+#     (thinknxg-build.json) records the commit of every app;
+#   * sources on SSH remotes are fetched with per-repository deploy keys and
+#     pinned host keys from a BuildKit secret; keys never reach a layer.
 #
 # Build context: a frappe_docker checkout with this directory copied to ./thinknxg
 
@@ -21,14 +23,29 @@ FROM ${BASE_IMAGE_PREFIX}/build:${BASE_IMAGE_TAG} AS builder
 ARG FRAPPE_BRANCH=version-16
 ARG FRAPPE_COMMIT=""
 ARG CACHE_BUST=""
+ARG NEED_SSH=0
+
+# The build image ships git without an ssh client; add it only for SSH sources.
+USER root
+RUN if [ "${NEED_SSH}" = "1" ] && ! command -v ssh >/dev/null; then \
+      apt-get update && \
+      DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y openssh-client && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
 
 USER frappe
 
 COPY --chown=frappe:0 thinknxg/stack_manifest.py /opt/thinknxg/stack_manifest.py
+COPY --chown=frappe:0 thinknxg/ssh_setup.py /opt/thinknxg/ssh_setup.py
 
 RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
     --mount=type=secret,id=frappe_path,target=/opt/frappe/frappe_path,uid=1000,gid=0 \
+    --mount=type=secret,id=ssh_bundle,target=/opt/frappe/ssh_bundle.json,uid=1000,gid=0 \
   : "${CACHE_BUST}" && \
+  SSH_DIR="$(mktemp -d /tmp/thinknxg-ssh.XXXXXX)" && \
+  trap 'rm -rf "${SSH_DIR}"' EXIT && \
+  SSH_CONFIG="$(python3 /opt/thinknxg/ssh_setup.py /opt/frappe/ssh_bundle.json "${SSH_DIR}")" && \
+  if [ -n "${SSH_CONFIG}" ]; then export GIT_SSH_COMMAND="ssh -F ${SSH_CONFIG}"; fi && \
   FRAPPE_PATH="$(cat /opt/frappe/frappe_path)" && \
   APP_INSTALL_ARGS="" && \
   if [ -s /opt/frappe/apps.json ]; then APP_INSTALL_ARGS="--apps_path=/opt/frappe/apps.json"; fi && \
@@ -41,7 +58,8 @@ RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0
     --verbose \
     /home/frappe/frappe-bench && \
   cd /home/frappe/frappe-bench && \
-  python3 /opt/thinknxg/stack_manifest.py /opt/frappe/apps.json /home/frappe/frappe-bench "${FRAPPE_COMMIT}" && \
+  python3 /opt/thinknxg/stack_manifest.py /opt/frappe/apps.json /home/frappe/frappe-bench "${FRAPPE_COMMIT}" /opt/frappe/ssh_bundle.json && \
+  rm -rf "${SSH_DIR}" && \
   echo "{}" > sites/common_site_config.json && \
   find apps -mindepth 1 -path "*/.git" | xargs rm -fr && \
   chmod -R g=u /home/frappe/frappe-bench

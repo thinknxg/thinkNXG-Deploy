@@ -173,6 +173,43 @@ class TestStackManifest(unittest.TestCase):
 		self.assertEqual(manifest["apps"][0]["repo_url"], "https://github.com/acme/acme_app")
 		self.assertNotIn("ghp_secret123", (self.bench / "thinknxg-build.json").read_text())
 
+	def test_ssh_alias_mapped_back_to_real_repository(self):
+		self.make_app("acme_app", ["1.0.0"])
+		bundle = self.tmp / "ssh_bundle.json"
+		bundle.write_text(
+			json.dumps(
+				{
+					"hosts": [
+						{"alias": "thinknxg-acme-app", "display_url": "ssh://git@github.com/acme/acme_app"}
+					]
+				}
+			)
+		)
+		_git(
+			self.bench / "apps" / "acme_app",
+			"remote",
+			"set-url",
+			"upstream",
+			"ssh://git@thinknxg-acme-app/acme/acme_app.git",
+		)
+		apps_json = self.tmp / "apps.json"
+		apps_json.write_text("[]")
+		out = subprocess.run(
+			[sys.executable, str(MANIFEST_SCRIPT), str(apps_json), str(self.bench), "", str(bundle)],
+			check=True,
+			capture_output=True,
+			text=True,
+		).stdout
+		app = json.loads(out.strip().splitlines()[-1])["apps"][0]
+		self.assertEqual(app["repo_url"], "ssh://git@github.com/acme/acme_app")
+
+	def test_containerfile_keeps_ssh_keys_out_of_layers(self):
+		text = (ANSIBLE_DIR / "files" / "Containerfile").read_text()
+		self.assertIn("id=ssh_bundle", text)
+		self.assertIn('rm -rf "${SSH_DIR}"', text)
+		self.assertIn("trap", text)
+		self.assertNotIn("COPY ssh", text)
+
 	def test_rejects_invalid_commit(self):
 		url, _ = self.make_app("acme_app", ["1.0.0"])
 		with self.assertRaises(subprocess.CalledProcessError):

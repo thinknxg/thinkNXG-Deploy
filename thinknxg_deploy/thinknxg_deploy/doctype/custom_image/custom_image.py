@@ -11,6 +11,7 @@ from frappe.model.document import Document
 
 from thinknxg_deploy.stack.gitrepo import RepoValidationError, validate_ref
 from thinknxg_deploy.stack.redact import redact
+from thinknxg_deploy.stack.sshbuild import SSHBundle
 from thinknxg_deploy.thinknxg_deploy.utils import sources
 from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message, run_playbook
 
@@ -94,10 +95,13 @@ class CustomImage(Document):
 		except frappe.ValidationError:
 			return []
 
-	def generate_apps_json(self, with_credentials: bool = False) -> str:
+	def generate_apps_json(self, with_credentials: bool = False, ssh_bundle=None) -> str:
 		"""apps.json in install order. Credentials are only included on request
 		and such output is only ever passed to the build as a secret."""
-		return json.dumps(sources.build_apps_json(self._rows(), with_credentials=with_credentials), indent=2)
+		return json.dumps(
+			sources.build_apps_json(self._rows(), with_credentials=with_credentials, ssh_bundle=ssh_bundle),
+			indent=2,
+		)
 
 	# ------------------------------------------------------------------
 	# Compatibility
@@ -176,16 +180,17 @@ class CustomImage(Document):
 	def get_build_vars(self) -> tuple[dict, list[str]]:
 		"""Extra vars for build_custom_image.yml and the secrets they contain."""
 		version = sources.get_version(self.frappe_version)
-		apps_json = self.generate_apps_json(with_credentials=True)
-		frappe_path = sources.framework_build_source(self.framework_app, with_credentials=True)
-		secrets = [apps_json, frappe_path]
-		for row in self.apps_config:
-			creds = sources.get_credentials(frappe.get_cached_doc("Apps", row.app_name))
+		ssh_bundle = SSHBundle()
+		frappe_path = sources.framework_build_source(
+			self.framework_app, with_credentials=True, ssh_bundle=ssh_bundle
+		)
+		apps_json = self.generate_apps_json(with_credentials=True, ssh_bundle=ssh_bundle)
+		ssh_bundle_json = ssh_bundle.dumps()
+		secrets = [apps_json, frappe_path, ssh_bundle_json, *ssh_bundle.secrets()]
+		for name in [row.app_name for row in self.apps_config] + [self.framework_app]:
+			creds = sources.get_credentials(frappe.get_cached_doc("Apps", name))
 			if creds:
-				secrets.append(creds.token)
-		fw_creds = sources.get_credentials(frappe.get_cached_doc("Apps", self.framework_app))
-		if fw_creds:
-			secrets.append(fw_creds.token)
+				secrets.extend(creds.secrets())
 		return (
 			{
 				"image_name": self.image_tag,
@@ -197,6 +202,8 @@ class CustomImage(Document):
 				"frappe_docker_ref": version.frappe_docker_ref or "main",
 				"apps_json": apps_json,
 				"frappe_path": frappe_path,
+				"ssh_bundle": ssh_bundle_json,
+				"need_ssh": bool(ssh_bundle),
 			},
 			secrets,
 		)

@@ -43,9 +43,8 @@ class TestRepoUrl(unittest.TestCase):
 	def test_rejects_unsafe_urls(self):
 		bad = [
 			"",
-			"git@github.com:frappe/frappe.git",
-			"ssh://git@github.com/frappe/frappe",
 			"file:///etc/passwd",
+			"git://github.com/frappe/frappe",
 			"ext::sh -c touch% /tmp/pwned",
 			"http://github.com/frappe/frappe",
 			"https://user:token@github.com/frappe/frappe",
@@ -59,6 +58,50 @@ class TestRepoUrl(unittest.TestCase):
 		for url in bad:
 			with self.subTest(url=url), self.assertRaises(RepoValidationError):
 				parse_repo_url(url, resolver=PUBLIC)
+
+	def test_ssh_urls(self):
+		for url, expected, port in [
+			("git@github.com:acme/private_app.git", "ssh://git@github.com/acme/private_app", None),
+			("ssh://git@github.com/acme/private_app", "ssh://git@github.com/acme/private_app", None),
+			(
+				"ssh://git@gitlab.example.com:2222/grp/sub/app.git",
+				"ssh://git@gitlab.example.com:2222/grp/sub/app",
+				2222,
+			),
+			("ssh://git@github.com:22/acme/app", "ssh://git@github.com/acme/app", None),
+		]:
+			with self.subTest(url=url):
+				repo = parse_repo_url(url, resolver=PUBLIC)
+				self.assertTrue(repo.is_ssh)
+				self.assertEqual(repo.url, expected)
+				self.assertEqual(repo.port, port)
+				self.assertEqual(repo.ssh_user, "git")
+				self.assertEqual(repo.clone_url, expected + ".git")
+
+	def test_rejects_unsafe_ssh_urls(self):
+		bad = [
+			"git@-oProxyCommand=touch:a/b",
+			"-oProxyCommand=x@github.com:a/b",
+			"git@github.com:-upload-pack/b",
+			"git@github.com:acme",
+			"ssh://git:pw@github.com/a/b",
+			"ssh://git@github.com:99999/a/b",
+			"git@localhost:a/b",
+			"git@github.com:a/b;id",
+		]
+		for url in bad:
+			with self.subTest(url=url), self.assertRaises(RepoValidationError):
+				parse_repo_url(url, resolver=PUBLIC)
+		with self.assertRaises(RepoValidationError):
+			parse_repo_url("git@github.com:acme/app.git", resolver=PRIVATE)
+		with self.assertRaises(RepoValidationError):
+			parse_repo_url("git@github.com:acme/app.git", resolver=PUBLIC, allow_ssh=False)
+
+	def test_ssh_url_never_carries_credentials(self):
+		repo = parse_repo_url("git@github.com:acme/app.git", resolver=PUBLIC)
+		creds = Credentials(ssh_private_key="-----BEGIN OPENSSH PRIVATE KEY-----x", known_hosts="h k v")
+		self.assertEqual(authenticated_url(repo, creds), "ssh://git@github.com/acme/app")
+		self.assertNotIn("PRIVATE", repr(creds))
 
 	def test_private_network_hosts_blocked_unless_allowed(self):
 		with self.assertRaises(RepoValidationError):

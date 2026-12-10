@@ -12,6 +12,8 @@
 #   frappe_path          SECRET - framework repository URL (may contain a token)
 # Optional:
 #   frappe_commit        pin the framework to this commit
+#   ssh_bundle           SECRET - deploy keys and pinned host keys for SSH sources
+#   need_ssh             true when any source uses SSH (adds openssh-client to the builder)
 - hosts: all
   become: true
   gather_facts: false
@@ -82,6 +84,7 @@
           loop:
             - Containerfile
             - stack_manifest.py
+            - ssh_setup.py
 
         - name: Write build secrets (restricted permissions)
           ansible.builtin.copy:
@@ -91,6 +94,7 @@
           loop:
             - { name: "apps.json", value: "{{ apps_json | default('[]', true) }}" }
             - { name: "frappe_path", value: "{{ frappe_path }}" }
+            - { name: "ssh_bundle.json", value: "{{ ssh_bundle | default('{}', true) }}" }
           loop_control:
             label: "{{ item.name }}"
           no_log: true
@@ -108,6 +112,8 @@
             DOCKER_BUILDKIT=1 docker buildx build --load \
               --secret id=apps_json,src="{{ secrets_dir }}/apps.json" \
               --secret id=frappe_path,src="{{ secrets_dir }}/frappe_path" \
+              --secret id=ssh_bundle,src="{{ secrets_dir }}/ssh_bundle.json" \
+              --build-arg NEED_SSH="{{ '1' if (need_ssh | default(false) | bool) else '0' }}" \
               --build-arg BASE_IMAGE_PREFIX="{{ base_image_prefix }}" \
               --build-arg BASE_IMAGE_TAG="{{ base_image_tag }}" \
               --build-arg FRAPPE_BRANCH="{{ frappe_branch }}" \
@@ -115,7 +121,9 @@
               --build-arg CACHE_BUST="{{ build_id }}" \
               --label "io.thinknxg.build-id={{ build_id }}" \
               --tag "{{ image_name }}" \
-              --file thinknxg/Containerfile . 2>&1 | sed -E 's#(https?://)[^/@[:space:]]+@#\1********@#g' >> "{{ build_log_path }}"
+              --file thinknxg/Containerfile . 2>&1 \
+              | sed -E -e 's#(https?://)[^/@[:space:]]+@#\1********@#g' \
+                       -e '/BEGIN [A-Z ]*PRIVATE KEY/,/END [A-Z ]*PRIVATE KEY/c\\********' >> "{{ build_log_path }}"
           args:
             executable: /bin/bash
           register: docker_build_result

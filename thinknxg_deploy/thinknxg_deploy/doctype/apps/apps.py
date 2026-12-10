@@ -14,9 +14,19 @@ from thinknxg_deploy.stack.gitrepo import (
 	validate_ref,
 )
 from thinknxg_deploy.stack.redact import redact
+from thinknxg_deploy.stack.sshkeys import SSHKeyError, host_key_fingerprints, scan_host_keys
 from thinknxg_deploy.thinknxg_deploy.utils import sources
 
-_REPO_FIELDS = ("repo_url", "branch", "ref_type", "is_public", "pat_token", "auth_username")
+_REPO_FIELDS = (
+	"repo_url",
+	"branch",
+	"ref_type",
+	"is_public",
+	"pat_token",
+	"auth_username",
+	"ssh_known_hosts",
+	"ssh_key_fingerprint",
+)
 
 
 class Apps(Document):
@@ -55,7 +65,9 @@ class Apps(Document):
 			frappe.throw(_("Only repositories providing the 'frappe' package can be framework sources."))
 		self.frappe = int(self.app_category in (catalog.CATEGORY_FRAMEWORK, catalog.CATEGORY_FRAPPE))
 
-		if not self.is_public and not self.pat_token:
+		if repo.is_ssh:
+			self._validate_ssh(repo)
+		elif not self.is_public and not self.pat_token:
 			frappe.throw(_("An access token is required for private repositories."))
 		if (
 			self.auth_username
@@ -65,6 +77,23 @@ class Apps(Document):
 
 		if not self.is_new() and any(self.has_value_changed(f) for f in _REPO_FIELDS):
 			self.validation_status = "Not Validated"
+
+	def _validate_ssh(self, repo):
+		# A deploy key is a credential: SSH sources are always private sources.
+		self.is_public = 0
+		self.pat_token = None
+		if self.ssh_known_hosts:
+			if (
+				self.is_new()
+				or self.has_value_changed("ssh_known_hosts")
+				or self.has_value_changed("repo_url")
+			):
+				try:
+					self.update(sources.known_hosts_values(self.ssh_known_hosts, repo))
+				except SSHKeyError as exc:
+					frappe.throw(_(str(exc)), title=_("Invalid Host Keys"))
+		else:
+			self.ssh_host_fingerprints = None
 
 	def _validate_unique_version_refs(self):
 		seen = set()
@@ -87,3 +116,58 @@ class Apps(Document):
 			"message": _("Valid Frappe application") if meta.is_frappe_app else _("Not a Frappe application"),
 			"metadata": meta.as_dict(),
 		}
+
+	# ------------------------------------------------------------------
+	# SSH deploy keys
+	# ------------------------------------------------------------------
+
+	def _ssh_repo(self):
+		self.check_permission("write")
+		repo = sources.parse_app_repo(self)
+		if not repo.is_ssh:
+			frappe.throw(_("Deploy keys are used with SSH repository URLs (git@host:owner/repo.git)."))
+		return repo
+
+	@frappe.whitelist()
+	def generate_deploy_key(self):
+		"""Create a new Ed25519 deploy key. Returns only the public key."""
+		self._ssh_repo()
+		values = sources.new_deploy_key_values(f"thinknxg-deploy {self.name}")
+		self._store(values)
+		return {"public_key": values["ssh_public_key"], "fingerprint": values["ssh_key_fingerprint"]}
+
+	@frappe.whitelist()
+	def set_deploy_key(self, private_key: str):
+		"""Use an existing (unencrypted) private key."""
+		self._ssh_repo()
+		try:
+			values = sources.deploy_key_values(private_key, f"thinknxg-deploy {self.name}")
+		except SSHKeyError as exc:
+			frappe.throw(_(str(exc)), title=_("Invalid Deploy Key"))
+		self._store(values)
+		return {"public_key": values["ssh_public_key"], "fingerprint": values["ssh_key_fingerprint"]}
+
+	@frappe.whitelist()
+	def fetch_host_keys(self):
+		"""Look up the server's host keys (not saved until pinned)."""
+		repo = self._ssh_repo()
+		try:
+			known_hosts = scan_host_keys(repo.host, repo.port)
+		except SSHKeyError as exc:
+			frappe.throw(_(str(exc)), title=_("Host Keys"))
+		return {"known_hosts": known_hosts, "fingerprints": host_key_fingerprints(known_hosts)}
+
+	@frappe.whitelist()
+	def pin_host_keys(self, known_hosts: str):
+		repo = self._ssh_repo()
+		try:
+			values = sources.known_hosts_values(known_hosts, repo)
+		except SSHKeyError as exc:
+			frappe.throw(_(str(exc)), title=_("Invalid Host Keys"))
+		self._store(values)
+		return {"fingerprints": values["ssh_host_fingerprints"].splitlines()}
+
+	def _store(self, values: dict):
+		values = {**values, "validation_status": "Not Validated"}
+		self.db_set(values)
+		self.notify_update()

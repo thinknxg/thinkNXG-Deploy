@@ -1,6 +1,6 @@
 """Frappe-aware glue between the Apps / App Version doctypes and the stack library.
 
-Repository handling is vendor-neutral: any HTTPS Git host is accepted and the
+Repository handling is vendor-neutral: any HTTPS or SSH Git host is accepted and the
 type of an application (framework, app, dependencies) is detected from the
 repository itself, never from the organisation that owns it.
 """
@@ -27,6 +27,10 @@ from thinknxg_deploy.stack.gitrepo import (
 )
 from thinknxg_deploy.stack.planner import plan_stack
 from thinknxg_deploy.stack.redact import redact
+from thinknxg_deploy.stack.sshbuild import SSHBundle
+
+AUTH_TOKEN = "Access Token"
+AUTH_SSH = "SSH Deploy Key"
 
 MAX_PARALLEL_LOOKUPS = 6
 
@@ -98,7 +102,60 @@ def assert_can_use(app_doc) -> None:
 	)
 
 
+def get_ssh_private_key(app_doc) -> str | None:
+	"""Decrypted deploy key (stored encrypted with the site's encryption key)."""
+	from frappe.utils.password import decrypt
+
+	stored = app_doc.get("ssh_private_key_encrypted")
+	if not stored:
+		return None
+	try:
+		return decrypt(stored, key="Apps.ssh_private_key")
+	except Exception:
+		frappe.throw(_("The deploy key of {0} cannot be decrypted. Set it again.").format(app_doc.name))
+
+
+def deploy_key_values(private_key: str, comment: str | None = None) -> dict:
+	"""Validate a private key and return the Apps field values that store it."""
+	from frappe.utils.password import encrypt
+
+	from thinknxg_deploy.stack.sshkeys import load_private_key, public_key_fingerprint
+
+	private, public = load_private_key(private_key, comment)
+	return {
+		"ssh_private_key_encrypted": encrypt(private),
+		"ssh_public_key": public,
+		"ssh_key_fingerprint": public_key_fingerprint(public),
+	}
+
+
+def new_deploy_key_values(comment: str) -> dict:
+	from thinknxg_deploy.stack.sshkeys import generate_deploy_key
+
+	private, _public = generate_deploy_key(comment)
+	return deploy_key_values(private, comment)
+
+
+def known_hosts_values(known_hosts: str, repo) -> dict:
+	from thinknxg_deploy.stack.sshkeys import host_key_fingerprints, validate_known_hosts
+
+	known_hosts = validate_known_hosts(known_hosts, repo.host, repo.port)
+	return {
+		"ssh_known_hosts": known_hosts,
+		"ssh_host_fingerprints": "\n".join(host_key_fingerprints(known_hosts)),
+	}
+
+
+def uses_ssh(app_doc) -> bool:
+	return (app_doc.repo_url or "").startswith("ssh://") or (
+		"@" in (app_doc.repo_url or "") and "://" not in (app_doc.repo_url or "")
+	)
+
+
 def get_credentials(app_doc) -> Credentials | None:
+	if uses_ssh(app_doc):
+		key = get_ssh_private_key(app_doc)
+		return Credentials(ssh_private_key=key, known_hosts=app_doc.ssh_known_hosts or None) if key else None
 	if app_doc.is_public:
 		return None
 	token = None
@@ -170,7 +227,7 @@ def _lookup(job):
 	try:
 		return job, GitClient().fetch_metadata(repo, validate_ref(ref), credentials, ref_type=ref_type), None
 	except Exception as exc:  # collected and reported per app
-		return job, None, redact(str(exc), [credentials.token] if credentials else None)
+		return job, None, redact(str(exc), credentials.secrets() if credentials else None)
 
 
 def _job(app_doc, ref_type, ref):
@@ -257,18 +314,35 @@ def check_stack(
 	return result
 
 
-def build_apps_json(rows: list[dict], *, with_credentials: bool) -> list[dict]:
+def _build_url(app_doc, with_credentials: bool, ssh_bundle: SSHBundle | None) -> str:
+	repo = parse_app_repo(app_doc, resolve=False)
+	if not with_credentials:
+		return repo.url
+	credentials = get_credentials(app_doc)
+	if repo.is_ssh:
+		if ssh_bundle is None:
+			frappe.throw(_("{0} uses SSH; the build needs an SSH bundle.").format(app_doc.name))
+		try:
+			return ssh_bundle.add(app_doc.scrubbed_name or app_doc.name, repo, credentials)
+		except RepoValidationError as exc:
+			frappe.throw(_(str(exc)), title=_("Deploy Key Missing"))
+	return authenticated_url(repo, credentials)
+
+
+def build_apps_json(
+	rows: list[dict], *, with_credentials: bool, ssh_bundle: SSHBundle | None = None
+) -> list[dict]:
 	"""frappe_docker / bench apps.json entries, in install order.
 
 	rows: [{"app_name", "ref", "commit", "pin_commit"}]. With ``with_credentials``
-	the clone URLs contain the access token; such output must only ever be
-	handed to the build as a secret.
+	the clone URLs contain the access token, and SSH sources are registered in
+	``ssh_bundle`` with their deploy keys; such output must only ever be handed
+	to the build as a secret.
 	"""
 	entries = []
 	for row in rows:
 		app_doc = frappe.get_cached_doc("Apps", row["app_name"])
-		repo = parse_app_repo(app_doc, resolve=False)
-		url = authenticated_url(repo, get_credentials(app_doc)) if with_credentials else repo.url
+		url = _build_url(app_doc, with_credentials, ssh_bundle)
 		entry = {"url": url, "branch": row["ref"]}
 		if row.get("pin_commit") and row.get("commit"):
 			entry["commit"] = row["commit"]
@@ -276,10 +350,10 @@ def build_apps_json(rows: list[dict], *, with_credentials: bool) -> list[dict]:
 	return entries
 
 
-def framework_build_source(framework_app: str, *, with_credentials: bool) -> str:
-	app_doc = frappe.get_cached_doc("Apps", framework_app)
-	repo = parse_app_repo(app_doc, resolve=False)
-	return authenticated_url(repo, get_credentials(app_doc)) if with_credentials else repo.url
+def framework_build_source(
+	framework_app: str, *, with_credentials: bool, ssh_bundle: SSHBundle | None = None
+) -> str:
+	return _build_url(frappe.get_cached_doc("Apps", framework_app), with_credentials, ssh_bundle)
 
 
 def dumps(value) -> str:

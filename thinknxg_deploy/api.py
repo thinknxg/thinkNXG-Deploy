@@ -1,8 +1,9 @@
 """Public (logged-in) API used by the thinkNXG installer UI.
 
 Every endpoint requires a logged-in user and checks document permissions.
-Credentials are accepted on input only; they are stored in encrypted Password
-fields and never returned or logged.
+Credentials (access tokens, SSH deploy keys) are accepted on input only; they
+are stored encrypted and never returned or logged. Only the public half of a
+deploy key is ever sent back to the browser.
 """
 
 import ipaddress
@@ -26,6 +27,7 @@ from thinknxg_deploy.stack.gitrepo import (
 	validate_ref,
 )
 from thinknxg_deploy.stack.redact import redact
+from thinknxg_deploy.stack.sshkeys import SSHKeyError, host_key_fingerprints, scan_host_keys
 from thinknxg_deploy.thinknxg_deploy.utils import sources
 from thinknxg_deploy.utils.ansible_runner import AnsibleOps
 
@@ -205,6 +207,88 @@ def get_catalog(frappe_version: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+_PENDING_KEY_TTL = 60 * 60
+
+
+def _pending_key_cache(key_id: str) -> str:
+	if not re.fullmatch(r"[a-f0-9]{20}", key_id or ""):
+		frappe.throw(_("Invalid deploy key reference. Generate a new key."))
+	return f"thinknxg_deploy:pending_ssh_key:{frappe.session.user}:{key_id}"
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare_ssh_source(repo_url: str) -> dict:
+	"""Step 1 of adding an SSH source: create a deploy key and look up the host keys.
+
+	The private key is kept encrypted in the cache for an hour, bound to the
+	current user; only the public key and fingerprints are returned.
+	"""
+	_require_login()
+	if not frappe.has_permission("Apps", "create"):
+		frappe.throw(_("Not permitted to add app sources."), frappe.PermissionError)
+	try:
+		repo = parse_repo_url(repo_url, allow_private_hosts=sources.allow_private_hosts())
+		if not repo.is_ssh:
+			frappe.throw(_("Use an SSH URL such as git@host:owner/repo.git for deploy keys."))
+		values = sources.new_deploy_key_values("thinknxg-deploy")
+		key_id = frappe.generate_hash(length=20)
+		frappe.cache.set_value(
+			_pending_key_cache(key_id), values["ssh_private_key_encrypted"], expires_in_sec=_PENDING_KEY_TTL
+		)
+		result = {
+			"ok": True,
+			"key_id": key_id,
+			"public_key": values["ssh_public_key"],
+			"fingerprint": values["ssh_key_fingerprint"],
+			"known_hosts": "",
+			"host_fingerprints": [],
+		}
+		try:
+			known_hosts = scan_host_keys(repo.host, repo.port)
+			result.update(
+				{"known_hosts": known_hosts, "host_fingerprints": host_key_fingerprints(known_hosts)}
+			)
+		except SSHKeyError as exc:
+			result["host_key_message"] = _(str(exc))
+		return result
+	except (RepoValidationError, GitOperationError) as exc:
+		return {"ok": False, "message": redact(str(exc))}
+
+
+def _ssh_values(repo, *, key_id=None, private_key=None, known_hosts=None) -> dict:
+	"""Apps field values for an SSH source from a pending key or a pasted key."""
+	if not known_hosts:
+		frappe.throw(_("Pin the repository host keys before using an SSH source."))
+	if private_key:
+		try:
+			values = sources.deploy_key_values(private_key, "thinknxg-deploy")
+		except SSHKeyError as exc:
+			frappe.throw(_(str(exc)), title=_("Invalid Deploy Key"))
+	elif key_id:
+		from frappe.utils.password import decrypt
+
+		encrypted = frappe.cache.get_value(_pending_key_cache(key_id))
+		if not encrypted:
+			frappe.throw(_("The generated deploy key has expired. Generate a new key."))
+		values = sources.deploy_key_values(decrypt(encrypted, key="Apps.ssh_private_key"), "thinknxg-deploy")
+	else:
+		frappe.throw(_("A deploy key is required for SSH repositories."))
+	try:
+		values.update(sources.known_hosts_values(known_hosts, repo))
+	except SSHKeyError as exc:
+		frappe.throw(_(str(exc)), title=_("Invalid Host Keys"))
+	return values
+
+
+def _ssh_credentials(values: dict) -> sources.Credentials:
+	from frappe.utils.password import decrypt
+
+	return sources.Credentials(
+		ssh_private_key=decrypt(values["ssh_private_key_encrypted"], key="Apps.ssh_private_key"),
+		known_hosts=values["ssh_known_hosts"],
+	)
+
+
 def register_app_source(
 	*,
 	app_name: str,
@@ -216,6 +300,9 @@ def register_app_source(
 	package: str | None = None,
 	category: str | None = None,
 	is_framework_source: bool = False,
+	key_id: str | None = None,
+	private_key: str | None = None,
+	known_hosts: str | None = None,
 ) -> dict:
 	"""Create (or reuse) an Apps record for any Git repository.
 
@@ -238,7 +325,8 @@ def register_app_source(
 	except RepoValidationError as exc:
 		frappe.throw(_(str(exc)))
 
-	token = (token or "").strip() or None
+	token = None if repo.is_ssh else (token or "").strip() or None
+	private_source = bool(token or repo.is_ssh)
 	doc = frappe.new_doc("Apps")
 	doc.update(
 		{
@@ -246,13 +334,15 @@ def register_app_source(
 			"repo_url": repo.url,
 			"branch": ref,
 			"ref_type": ref_type or REF_BRANCH,
-			"is_public": 0 if token else 1,
+			"is_public": 0 if private_source else 1,
 			"pat_token": token,
-			"auth_username": (username or "").strip() or None,
+			"auth_username": None if repo.is_ssh else (username or "").strip() or None,
 			"enabled": 1,
 			"order": 100,
 		}
 	)
+	if repo.is_ssh:
+		doc.update(_ssh_values(repo, key_id=key_id, private_key=private_key, known_hosts=known_hosts))
 	meta = sources.inspect_app(doc, ref=ref, ref_type=ref_type, update_doc=False)
 	if not meta.is_frappe_app:
 		frappe.throw(_("The repository does not contain a Frappe application."))
@@ -267,7 +357,7 @@ def register_app_source(
 		"Apps", {"repo_url": repo.url, "branch": ref, "owner": frappe.session.user}, "name"
 	) or (
 		frappe.db.get_value("Apps", {"repo_url": repo.url, "branch": ref, "is_public": 1}, "name")
-		if not token
+		if not private_source
 		else None
 	)
 	if existing:
@@ -297,6 +387,8 @@ def register_app_source(
 		}
 	)
 	doc.insert()
+	if key_id:
+		frappe.cache.delete_value(_pending_key_cache(key_id))
 	return {"app_reference_id": doc.name, "metadata": meta.as_dict(), "existing": False}
 
 
@@ -312,9 +404,12 @@ def register_custom_app(
 	is_framework_source: int = 0,
 	github_url: str | None = None,
 	personal_access_token: str | None = None,
+	key_id: str | None = None,
+	private_key: str | None = None,
+	known_hosts: str | None = None,
 	**kwargs,
 ) -> dict:
-	"""Register a custom app (any Git host, branch or tag, optional token)."""
+	"""Register a custom app (any Git host, branch or tag; optional token or SSH deploy key)."""
 	try:
 		result = register_app_source(
 			app_name=app_name,
@@ -325,11 +420,14 @@ def register_custom_app(
 			username=username,
 			package=package,
 			is_framework_source=bool(int(is_framework_source or 0)),
+			key_id=key_id,
+			private_key=private_key,
+			known_hosts=known_hosts,
 		)
 		return {"status": "success", **result}
 	except Exception as e:
 		frappe.db.rollback()
-		secrets = [token, personal_access_token]
+		secrets = [token, personal_access_token, private_key]
 		return {"status": "error", "message": redact(str(e), [s for s in secrets if s])}
 
 
@@ -355,7 +453,13 @@ def delete_custom_app(app_reference_id: str) -> dict:
 
 @frappe.whitelist()
 def validate_repository(
-	repo_url: str, ref: str | None = None, token: str | None = None, username: str | None = None
+	repo_url: str,
+	ref: str | None = None,
+	token: str | None = None,
+	username: str | None = None,
+	key_id: str | None = None,
+	private_key: str | None = None,
+	known_hosts: str | None = None,
 ) -> dict:
 	"""Check a repository before registering it: reachability, refs and metadata."""
 	_require_login()
@@ -363,11 +467,16 @@ def validate_repository(
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	try:
 		repo = parse_repo_url(repo_url, allow_private_hosts=sources.allow_private_hosts())
-		creds = (
-			sources.Credentials(token=token.strip(), username=(username or "").strip() or None)
-			if token
-			else None
-		)
+		if repo.is_ssh:
+			creds = _ssh_credentials(
+				_ssh_values(repo, key_id=key_id, private_key=private_key, known_hosts=known_hosts)
+			)
+		else:
+			creds = (
+				sources.Credentials(token=token.strip(), username=(username or "").strip() or None)
+				if token
+				else None
+			)
 		client = GitClient()
 		refs = client.ls_remote(repo, creds)
 		ref = validate_ref(ref or repo.ref_hint or refs.head or "")
@@ -385,7 +494,7 @@ def validate_repository(
 			else (_("Frappe Framework source") if meta.is_framework else _("Not a Frappe application")),
 		}
 	except (RepoValidationError, GitOperationError) as exc:
-		return {"ok": False, "message": redact(str(exc), [token] if token else None)}
+		return {"ok": False, "message": redact(str(exc), [s for s in (token, private_key) if s])}
 
 
 @frappe.whitelist()

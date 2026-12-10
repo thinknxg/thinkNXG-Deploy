@@ -167,6 +167,16 @@ class TestRedact(unittest.TestCase):
 		self.assertNotIn("glpat-", out)
 		self.assertIn(f"https://{MASK}@github.com/a/b", out)
 
+	def test_redacts_private_keys_but_keeps_ssh_login(self):
+		key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE=\n-----END OPENSSH PRIVATE KEY-----"
+		out = redact(f"failed with {key} cloning ssh://git@github.com/a/b and ssh://u:pw@h.com/x")
+		self.assertNotIn("b3BlbnNzaC1rZXktdjE", out)
+		self.assertIn("ssh://git@github.com/a/b", out)
+		self.assertIn(f"ssh://{MASK}@h.com/x", out)
+		# A truncated key (no END line) is still hidden.
+		self.assertNotIn("b3Blbn", redact(key.split("-----END")[0]))
+		self.assertEqual(redact_obj({"ssh_bundle": '{"hosts": []}'})["ssh_bundle"], MASK)
+
 	def test_redact_obj(self):
 		out = redact_obj({"pat_token": "abc", "nested": [{"msg": "https://u:p@h.com/x"}], "n": 1})
 		self.assertEqual(out["pat_token"], MASK)

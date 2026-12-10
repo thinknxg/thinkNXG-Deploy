@@ -38,7 +38,7 @@ class IntegrationTestApps(IntegrationTestCase):
 	def test_rejects_insecure_and_credential_urls(self):
 		for url in (
 			"http://github.com/acme/acme_app",
-			"git@github.com:acme/acme_app.git",
+			"git://github.com/acme/acme_app.git",
 			"https://user:token@github.com/acme/acme_app",
 			"file:///etc/passwd",
 		):
@@ -72,3 +72,33 @@ class IntegrationTestApps(IntegrationTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Apps", "thinkNXG", "is_framework"), 1)
 		self.assertEqual(frappe.db.get_value("Apps", "ERPNext", "is_framework"), 0)
+
+	def test_ssh_source_with_deploy_key(self):
+		doc = make_app(repo_url="git@github.com:acme/acme_app.git", is_public=1)
+		doc.insert()
+		self.assertEqual(doc.repo_url, "ssh://git@github.com/acme/acme_app")
+		self.assertEqual(doc.is_public, 0)  # deploy keys make a source private
+		result = doc.generate_deploy_key()
+		self.assertTrue(result["public_key"].startswith("ssh-ed25519 "))
+		self.assertNotIn("PRIVATE", str(result))
+		doc.reload()
+		stored = doc.ssh_private_key_encrypted
+		self.assertTrue(stored)
+		self.assertNotIn("PRIVATE KEY", stored)
+		from thinknxg_deploy.thinknxg_deploy.utils import sources
+
+		self.assertIn("OPENSSH PRIVATE KEY", sources.get_ssh_private_key(doc))
+		github = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+		doc.pin_host_keys(github)
+		doc.reload()
+		self.assertIn("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU", doc.ssh_host_fingerprints)
+		creds = sources.get_credentials(doc)
+		self.assertTrue(creds.ssh_private_key and creds.known_hosts)
+
+	def test_ssh_host_keys_must_match_repository_host(self):
+		doc = make_app(repo_url="git@github.com:acme/acme_app.git")
+		doc.ssh_known_hosts = (
+			"gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+		)
+		with self.assertRaises(frappe.ValidationError):
+			doc.insert()

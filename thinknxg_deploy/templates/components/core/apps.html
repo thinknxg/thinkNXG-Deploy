@@ -125,25 +125,74 @@
         @click.self="showDialog = false">
         <div class="bg-white rounded-lg p-8 max-w-md w-11/12 mx-4 border border-gray-300 max-h-[90vh] overflow-y-auto" @click.stop>
             <h3 class="text-lg font-semibold mb-1 text-gray-900">Add Custom App</h3>
-            <p class="text-xs text-gray-500 mb-6">Any HTTPS Git repository (GitHub, GitLab, Bitbucket or self-hosted).
+            <p class="text-xs text-gray-500 mb-6">Any HTTPS or SSH Git repository (GitHub, GitLab, Bitbucket or self-hosted).
                 The repository is checked before it is added.</p>
 
             <form @submit.prevent="registerApp()">
                 <div class="mb-4">
                     <label class="block text-sm font-medium mb-2 text-gray-900">Repository URL <span class="text-red-500">*</span></label>
-                    <input type="url" x-model.trim="form.repoUrl" required pattern="https://.*"
-                        placeholder="https://github.com/acme/acme_app"
+                    <input type="text" x-model.trim="form.repoUrl" required @input="resetSsh()"
+                        placeholder="https://github.com/acme/acme_app or git@github.com:acme/acme_app.git"
                         class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-md text-sm focus:border-gray-900 outline-none">
-                    <p class="mt-1 text-xs text-gray-500">A link to a branch (…/tree/version-16) also works.</p>
+                    <p class="mt-1 text-xs text-gray-500">A link to a branch (…/tree/version-16) also works.
+                        SSH URLs use a deploy key instead of a token.</p>
                 </div>
 
-                <div class="mb-4">
+                <template x-if="isSsh">
+                    <div class="mb-4 p-3 border border-gray-200 rounded-md bg-gray-50">
+                        <p class="text-sm font-medium text-gray-900 mb-2">SSH deploy key</p>
+                        <label class="flex items-center gap-2 text-xs text-gray-700 mb-3">
+                            <input type="checkbox" x-model="ssh.ownKey"> Use an existing private key instead
+                        </label>
+                        <template x-if="!ssh.ownKey">
+                            <div>
+                                <button type="button" @click="prepareSsh()" :disabled="ssh.preparing"
+                                    class="w-full px-4 py-2 rounded-md font-medium border border-gray-300 text-sm bg-white hover:bg-gray-50 disabled:opacity-60">
+                                    <span x-text="ssh.preparing ? 'Generating…' : (ssh.keyId ? 'Generate a new key' : 'Generate deploy key')"></span>
+                                </button>
+                                <template x-if="ssh.publicKey">
+                                    <div class="mt-3">
+                                        <p class="text-xs text-gray-600 mb-1">Add this public key as a <strong>read-only deploy key</strong> on the repository (GitHub: Settings → Deploy keys), then check the repository.</p>
+                                        <textarea readonly rows="3" x-text="ssh.publicKey" @focus="$event.target.select()"
+                                            class="w-full px-2 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-mono break-all"></textarea>
+                                        <p class="text-xs text-gray-500" x-text="'Fingerprint ' + ssh.fingerprint"></p>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                        <template x-if="ssh.ownKey">
+                            <div>
+                                <textarea x-model="ssh.privateKey" rows="5" autocomplete="off" spellcheck="false"
+                                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                                    class="w-full px-2 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-mono"></textarea>
+                                <p class="text-xs text-gray-500">Keys with a passphrase cannot be used. Stored encrypted and never shown again.</p>
+                                <button type="button" @click="prepareSsh(true)" :disabled="ssh.preparing"
+                                    class="mt-2 px-3 py-1.5 rounded-md border border-gray-300 text-xs bg-white hover:bg-gray-50">Look up host keys</button>
+                            </div>
+                        </template>
+                        <template x-if="ssh.hostFingerprints.length">
+                            <div class="mt-3">
+                                <p class="text-xs text-gray-600 mb-1">Host keys of the Git server:</p>
+                                <pre class="text-xs bg-white border border-gray-200 rounded p-2 whitespace-pre-wrap break-all" x-text="ssh.hostFingerprints.join('\n')"></pre>
+                                <label class="flex items-start gap-2 text-xs text-gray-700 mt-1">
+                                    <input type="checkbox" x-model="ssh.hostConfirmed" class="mt-0.5">
+                                    I compared these fingerprints with the ones my Git host publishes. Builds will refuse any other host key.
+                                </label>
+                            </div>
+                        </template>
+                        <template x-if="ssh.message">
+                            <p class="mt-2 text-xs text-red-600" x-text="ssh.message"></p>
+                        </template>
+                    </div>
+                </template>
+
+                <div class="mb-4" x-show="!isSsh">
                     <label class="flex items-center gap-2 text-sm text-gray-900">
                         <input type="checkbox" x-model="form.private"> Private repository (needs an access token)
                     </label>
                 </div>
 
-                <template x-if="form.private">
+                <template x-if="form.private && !isSsh">
                     <div>
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-2 text-gray-900">Access Token <span class="text-red-500">*</span></label>
@@ -227,6 +276,8 @@
     function appsComponent() {
         const API = '/api/method/thinknxg_deploy.api.';
         const emptyForm = () => ({ repoUrl: '', private: false, token: '', username: '', refType: 'Branch', ref: '', name: '', isFramework: false });
+        const emptySsh = () => ({ ownKey: false, preparing: false, keyId: '', publicKey: '', fingerprint: '', privateKey: '', knownHosts: '', hostFingerprints: [], hostConfirmed: false, message: '' });
+        const SSH_URL = /^(ssh:\/\/|[a-z_][a-z0-9_.-]*@[^:\/\s]+:)/i;
         const CATEGORY_ORDER = ['Frappe Official', 'thinkNXG', 'Third Party', 'Custom'];
 
         return {
@@ -242,6 +293,51 @@
             registering: false,
             validation: null,
             form: emptyForm(),
+            ssh: emptySsh(),
+
+            get isSsh() { return SSH_URL.test(this.form.repoUrl || ''); },
+
+            resetSsh() {
+                if (!this.isSsh && (this.ssh.keyId || this.ssh.privateKey)) this.ssh = emptySsh();
+                this.ssh.hostConfirmed = false;
+            },
+
+            sshArgs() {
+                if (!this.isSsh) return {};
+                return {
+                    key_id: this.ssh.ownKey ? null : this.ssh.keyId || null,
+                    private_key: this.ssh.ownKey ? this.ssh.privateKey : null,
+                    known_hosts: this.ssh.hostConfirmed ? this.ssh.knownHosts : null,
+                };
+            },
+
+            sshReady() {
+                if (!this.isSsh) return true;
+                const key = this.ssh.ownKey ? this.ssh.privateKey.trim() : this.ssh.keyId;
+                if (!key) { this.ssh.message = 'Generate or paste a deploy key first.'; return false; }
+                if (!this.ssh.hostConfirmed) { this.ssh.message = 'Confirm the host key fingerprints first.'; return false; }
+                this.ssh.message = '';
+                return true;
+            },
+
+            async prepareSsh(hostKeysOnly = false) {
+                this.ssh.preparing = true;
+                this.ssh.message = '';
+                try {
+                    const r = await frappe_call(API + 'prepare_ssh_source', { repo_url: this.form.repoUrl }, 'POST');
+                    const res = r.message || {};
+                    if (!res.ok) throw new Error(res.message || 'Could not prepare the SSH source');
+                    if (!hostKeysOnly) {
+                        Object.assign(this.ssh, { keyId: res.key_id, publicKey: res.public_key, fingerprint: res.fingerprint });
+                    }
+                    Object.assign(this.ssh, { knownHosts: res.known_hosts || '', hostFingerprints: res.host_fingerprints || [], hostConfirmed: false });
+                    if (res.host_key_message) this.ssh.message = res.host_key_message;
+                } catch (e) {
+                    this.ssh.message = e.message;
+                } finally {
+                    this.ssh.preparing = false;
+                }
+            },
 
             get currentVersion() { return this.versions.find(v => v.name === this.version); },
             get frameworkApp() { return this.$store.installer.frameworkApp; },
@@ -342,11 +438,13 @@
 
             openDialog() {
                 this.form = emptyForm();
+                this.ssh = emptySsh();
                 this.validation = null;
                 this.showDialog = true;
             },
 
             async validateRepo() {
+                if (!this.sshReady()) return;
                 this.validating = true;
                 try {
                     const r = await frappe_call(API + 'validate_repository', {
@@ -354,6 +452,7 @@
                         ref: this.form.ref || null,
                         token: this.form.private ? this.form.token : null,
                         username: this.form.private ? this.form.username : null,
+                        ...this.sshArgs(),
                     }, 'POST');
                     this.validation = r.message || { ok: false, message: 'Validation failed' };
                     const meta = this.validation.metadata;
@@ -371,6 +470,7 @@
             },
 
             async registerApp() {
+                if (!this.sshReady()) return;
                 this.registering = true;
                 try {
                     const r = await frappe_call(API + 'register_custom_app', {
@@ -381,12 +481,14 @@
                         token: this.form.private ? this.form.token : null,
                         username: this.form.private ? this.form.username : null,
                         is_framework_source: this.form.isFramework ? 1 : 0,
+                        ...this.sshArgs(),
                     }, 'POST');
                     const result = r.message || {};
                     if (result.status !== 'success') {
                         throw new Error(result.message || 'Failed to add the app');
                     }
                     this.form = emptyForm();
+                    this.ssh = emptySsh();
                     this.showDialog = false;
                     await this.loadCatalog();
                     const id = result.app_reference_id;

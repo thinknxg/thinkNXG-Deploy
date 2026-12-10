@@ -7,7 +7,10 @@
 2. Writes thinknxg-build.json with the repository (credentials removed),
    branch, commit and version of every app in the bench.
 
-Only the standard library is used. Arguments: <apps.json> <bench path> [framework commit]
+Only the standard library is used.
+Arguments: <apps.json> <bench path> [framework commit] [ssh bundle]
+The ssh bundle (optional) maps build-only host aliases back to the real
+repository URLs for the manifest.
 """
 
 import json
@@ -57,9 +60,25 @@ def version_of(app_dir, package):
 	return None
 
 
+def alias_map(bundle_path):
+	"""{alias host: real repository URL} from the ssh bundle."""
+	if not bundle_path or not os.path.exists(bundle_path) or not os.path.getsize(bundle_path):
+		return {}
+	with open(bundle_path) as fh:
+		return {h["alias"]: h.get("display_url") or "" for h in json.load(fh).get("hosts", [])}
+
+
+def display_url(url, aliases):
+	match = re.match(r"^ssh://[^@/]+@([^/:]+)", url)
+	if match and aliases.get(match.group(1)):
+		return aliases[match.group(1)]
+	return url
+
+
 def main():
 	apps_json, bench = sys.argv[1], sys.argv[2]
 	framework_commit = sys.argv[3] if len(sys.argv) > 3 else ""
+	aliases = alias_map(sys.argv[4] if len(sys.argv) > 4 else "")
 	entries = []
 	if os.path.exists(apps_json) and os.path.getsize(apps_json):
 		with open(apps_json) as fh:
@@ -81,7 +100,7 @@ def main():
 		manifest.append(
 			{
 				"app": package,
-				"repo_url": url,
+				"repo_url": display_url(url, aliases),
 				"branch": git(app_dir, "rev-parse", "--abbrev-ref", "HEAD", check=False),
 				"commit": git(app_dir, "rev-parse", "HEAD"),
 				"version": version_of(app_dir, package),

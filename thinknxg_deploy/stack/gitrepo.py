@@ -10,6 +10,8 @@
   from the repository without executing any of its code.
 * Credentials are passed through ``GIT_ASKPASS`` and environment variables, so a
   token never appears in a command line, a URL on disk or a log.
+* SSH remotes (``git@host:owner/repo.git`` / ``ssh://…``) are supported with a
+  deploy key and pinned host keys (``StrictHostKeyChecking=yes``).
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ _HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[
 _PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
 _APP_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,99}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+_SSH_USER_RE = re.compile(r"^[a-z_][a-z0-9_.-]{0,31}$")
+_SCP_URL_RE = re.compile(r"^(?P<user>[^@/:\s]+)@(?P<host>[^:/\s]+):(?P<path>[^\s]+)$")
 
 # Web-UI suffixes that people paste instead of the clone URL, e.g.
 # https://github.com/thinknxg/thinkNXG/tree/version-16
@@ -72,12 +76,19 @@ class GitOperationError(RuntimeError):
 
 @dataclass(frozen=True)
 class RepoURL:
-	url: str  # normalised clone URL: https://host[:port]/path (no .git, no credentials)
+	url: str  # normalised URL: https://host[:port]/path or ssh://user@host[:port]/path (no .git)
 	host: str
 	owner: str  # first path segment (organisation / user / group); informational only
 	name: str  # last path segment
 	path: str
 	ref_hint: str | None = None  # ref extracted from a pasted web URL (…/tree/<ref>)
+	scheme: str = "https"
+	port: int | None = None
+	ssh_user: str | None = None
+
+	@property
+	def is_ssh(self) -> bool:
+		return self.scheme == "ssh"
 
 	@property
 	def clone_url(self) -> str:
@@ -88,12 +99,20 @@ class RepoURL:
 class Credentials:
 	token: str | None = None
 	username: str | None = None
+	ssh_private_key: str | None = None
+	known_hosts: str | None = None
 
 	def __bool__(self) -> bool:
-		return bool(self.token)
+		return bool(self.token or self.ssh_private_key)
 
-	def __repr__(self) -> str:  # never leak the token through repr()/logging
-		return f"Credentials(username={self.username!r}, token={'***' if self.token else None})"
+	def secrets(self) -> list[str]:
+		return [s for s in (self.token, self.ssh_private_key) if s]
+
+	def __repr__(self) -> str:  # never leak the token / key through repr()/logging
+		return (
+			f"Credentials(username={self.username!r}, token={'***' if self.token else None}, "
+			f"ssh_key={'***' if self.ssh_private_key else None})"
+		)
 
 
 @dataclass
@@ -156,15 +175,16 @@ def parse_repo_url(
 	*,
 	allow_private_hosts: bool = False,
 	allow_http: bool = False,
+	allow_ssh: bool = True,
 	resolve: bool = True,
 	resolver: Callable[[str], list[str]] | None = None,
 ) -> RepoURL:
 	"""Validate and normalise a Git repository URL from any hosting provider.
 
-	Only HTTPS (and optionally HTTP) URLs are accepted because they work with
-	token authentication everywhere, including inside Docker image builds.
-	Hosts that resolve to private / loopback addresses are rejected unless
-	``allow_private_hosts`` is set (protects the controller against SSRF).
+	HTTPS URLs (token authentication) and SSH URLs (deploy key authentication,
+	``git@host:owner/repo.git`` or ``ssh://git@host[:port]/owner/repo.git``) are
+	accepted. Hosts that resolve to private / loopback addresses are rejected
+	unless ``allow_private_hosts`` is set (protects the controller against SSRF).
 	"""
 	if not isinstance(url, str) or not url.strip():
 		raise RepoValidationError("Repository URL is required.")
@@ -173,10 +193,16 @@ def parse_repo_url(
 		raise RepoValidationError("Repository URL is too long.")
 	if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
 		raise RepoValidationError("Repository URL must not contain whitespace or control characters.")
-	if url.startswith(("git@", "ssh://", "git://", "file:", "ext::")) or "::" in url:
+	if url.startswith(("git://", "file:", "ext::")) or "::" in url:
 		raise RepoValidationError(
-			"Only HTTPS repository URLs are supported (e.g. https://github.com/owner/repo). "
-			"Use an access token for private repositories instead of SSH."
+			"Only HTTPS (https://host/owner/repo) and SSH (git@host:owner/repo.git) repository URLs are supported."
+		)
+	scp = _SCP_URL_RE.match(url) if "://" not in url else None
+	if url.lower().startswith("ssh://") or scp:
+		if not allow_ssh:
+			raise RepoValidationError("SSH repository URLs are not allowed here; use an HTTPS URL.")
+		return _parse_ssh_url(
+			url, scp, allow_private_hosts=allow_private_hosts, resolve=resolve, resolver=resolver
 		)
 
 	parts = urlsplit(url)
@@ -198,14 +224,7 @@ def parse_repo_url(
 	except ValueError as exc:
 		raise RepoValidationError("Repository URL has an invalid port.") from exc
 
-	if not allow_private_hosts:
-		if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
-			raise RepoValidationError("Repositories on local or internal hosts are not allowed.")
-		addresses = [host] if _is_ip(host) else ((resolver or _default_resolver)(host) if resolve else [])
-		if any(_is_private_address(addr) for addr in addresses):
-			raise RepoValidationError(
-				f"Git host '{host}' resolves to a private network address, which is not allowed."
-			)
+	_check_host_allowed(host, allow_private_hosts=allow_private_hosts, resolve=resolve, resolver=resolver)
 
 	segments = [seg for seg in parts.path.split("/") if seg]
 	ref_hint = None
@@ -237,7 +256,80 @@ def parse_repo_url(
 			ref_hint = None
 
 	return RepoURL(
-		url=normalised, host=host, owner=segments[0], name=segments[-1], path=path, ref_hint=ref_hint
+		url=normalised,
+		host=host,
+		owner=segments[0],
+		name=segments[-1],
+		path=path,
+		ref_hint=ref_hint,
+		scheme=parts.scheme.lower(),
+		port=port,
+	)
+
+
+def _check_host_allowed(
+	host: str, *, allow_private_hosts: bool, resolve: bool, resolver: Callable[[str], list[str]] | None
+) -> None:
+	if allow_private_hosts:
+		return
+	if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+		raise RepoValidationError("Repositories on local or internal hosts are not allowed.")
+	addresses = [host] if _is_ip(host) else ((resolver or _default_resolver)(host) if resolve else [])
+	if any(_is_private_address(addr) for addr in addresses):
+		raise RepoValidationError(
+			f"Git host '{host}' resolves to a private network address, which is not allowed."
+		)
+
+
+def _parse_ssh_url(
+	url: str,
+	scp,
+	*,
+	allow_private_hosts: bool,
+	resolve: bool,
+	resolver: Callable[[str], list[str]] | None,
+) -> RepoURL:
+	if scp:
+		user, host, raw_path, port = scp.group("user"), scp.group("host"), scp.group("path"), None
+	else:
+		parts = urlsplit(url)
+		if parts.password or parts.query or parts.fragment:
+			raise RepoValidationError(
+				"SSH repository URL must not contain a password, query string or fragment."
+			)
+		user, host, raw_path = parts.username or "git", parts.hostname or "", parts.path
+		try:
+			port = parts.port
+		except ValueError as exc:
+			raise RepoValidationError("Repository URL has an invalid port.") from exc
+	host = (host or "").lower()
+	if not _SSH_USER_RE.match(user or ""):
+		raise RepoValidationError("SSH repository URL has an invalid user name.")
+	if not host or host.startswith("-") or not (_HOSTNAME_RE.match(host) or _is_ip(host)):
+		raise RepoValidationError("Repository URL has an invalid host name.")
+	if port is not None and not 0 < port < 65536:
+		raise RepoValidationError("Repository URL has an invalid port.")
+	_check_host_allowed(host, allow_private_hosts=allow_private_hosts, resolve=resolve, resolver=resolver)
+
+	segments = [seg for seg in raw_path.split("/") if seg]
+	if segments and segments[-1].endswith(".git"):
+		segments[-1] = segments[-1][: -len(".git")]
+	if len(segments) < 2:
+		raise RepoValidationError("Repository URL must include the owner and repository name.")
+	for seg in segments:
+		if not _PATH_SEGMENT_RE.match(seg) or seg in (".", "..") or seg.startswith("-"):
+			raise RepoValidationError(f"Repository URL contains an invalid path segment: '{seg}'.")
+	path = "/".join(segments)
+	netloc = f"{user}@{host}" + (f":{port}" if port not in (None, 22) else "")
+	return RepoURL(
+		url=f"ssh://{netloc}/{path}",
+		host=host,
+		owner=segments[0],
+		name=segments[-1],
+		path=path,
+		scheme="ssh",
+		port=None if port in (None, 22) else port,
+		ssh_user=user,
 	)
 
 
@@ -295,7 +387,7 @@ def authenticated_url(repo: RepoURL | str, credentials: Credentials | None) -> s
 	BuildKit *secret* (never stored on a document, never logged).
 	"""
 	repo = parse_repo_url(repo, resolve=False, allow_private_hosts=True) if isinstance(repo, str) else repo
-	if not credentials:
+	if repo.is_ssh or not credentials or not credentials.token:
 		return repo.url
 	from urllib.parse import quote
 
@@ -477,6 +569,45 @@ _PASSTHROUGH_ENV = (
 )
 
 
+def ssh_command(
+	key_file: str, known_hosts_file: str, *, ssh_bin: str = "ssh", config_file: str | None = None
+) -> list[str]:
+	"""Locked-down ssh invocation for git: only the given key, only pinned host keys."""
+	return [
+		ssh_bin,
+		"-F",
+		config_file or os.devnull,
+		"-i",
+		key_file,
+		"-o",
+		"IdentitiesOnly=yes",
+		"-o",
+		"IdentityAgent=none",
+		"-o",
+		f"UserKnownHostsFile={known_hosts_file}",
+		"-o",
+		f"GlobalKnownHostsFile={os.devnull}",
+		"-o",
+		"StrictHostKeyChecking=yes",
+		"-o",
+		"UpdateHostKeys=no",
+		"-o",
+		"BatchMode=yes",
+		"-o",
+		"PasswordAuthentication=no",
+		"-o",
+		"KbdInteractiveAuthentication=no",
+		"-o",
+		"ConnectTimeout=20",
+		"-o",
+		"ProxyCommand=none",
+		"-o",
+		"PermitLocalCommand=no",
+		"-o",
+		"ClearAllForwardings=yes",
+	]
+
+
 class GitClient:
 	"""Thin, injection-safe wrapper around the git CLI for remote lookups."""
 
@@ -503,7 +634,28 @@ class GitClient:
 			for passthrough in _PASSTHROUGH_ENV:
 				if os.environ.get(passthrough):
 					env[passthrough] = os.environ[passthrough]
-			if credentials:
+			if repo.is_ssh:
+				ssh_bin = shutil.which("ssh")
+				if not ssh_bin:
+					raise GitOperationError(
+						"ssh is not installed on the controller (package openssh-client)."
+					)
+				if not credentials or not credentials.ssh_private_key:
+					raise GitOperationError(f"A deploy key is required to access {repo.url}.")
+				if not credentials.known_hosts:
+					raise GitOperationError(f"The SSH host key of {repo.host} has not been confirmed yet.")
+				key_file = os.path.join(tmp, "deploy_key")
+				fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+				with os.fdopen(fd, "w") as fh:
+					fh.write(credentials.ssh_private_key.strip() + "\n")
+				known_hosts_file = os.path.join(tmp, "known_hosts")
+				with open(known_hosts_file, "w") as fh:
+					fh.write(credentials.known_hosts)
+				import shlex
+
+				env["GIT_SSH_COMMAND"] = shlex.join(ssh_command(key_file, known_hosts_file, ssh_bin=ssh_bin))
+				env["GIT_SSH_VARIANT"] = "ssh"
+			elif credentials and credentials.token:
 				askpass = os.path.join(tmp, "askpass.sh")
 				with open(askpass, "w") as fh:
 					fh.write(_ASKPASS_SCRIPT)
@@ -539,7 +691,7 @@ class GitClient:
 				)
 			except subprocess.TimeoutExpired as exc:
 				raise GitOperationError(f"Timed out while contacting {repo.host}.") from exc
-			secrets = [credentials.token] if credentials and credentials.token else []
+			secrets = credentials.secrets() if credentials else []
 			if proc.returncode != 0:
 				raise GitOperationError(self._explain(proc.stderr, repo, secrets))
 			return proc.stdout
@@ -547,6 +699,15 @@ class GitClient:
 	@staticmethod
 	def _explain(stderr: str, repo: RepoURL, secrets: list[str]) -> str:
 		text = (stderr or "").lower()
+		if "host key verification failed" in text or "remote host identification has changed" in text:
+			return (
+				f"The SSH host key of {repo.host} does not match the pinned key. "
+				"If the host changed its keys, confirm the new fingerprint and update the host keys."
+			)
+		if "permission denied (publickey" in text:
+			return f"The deploy key was rejected by {repo.host}. Add the public key as a deploy key of the repository."
+		if "connection refused" in text or "connection timed out" in text or "no route to host" in text:
+			return f"Could not connect to {repo.host} over SSH."
 		if "authentication failed" in text or "could not read username" in text or "403" in text:
 			return f"Authentication failed for {repo.url}. Check the access token and its repository permissions."
 		if (
