@@ -1,10 +1,10 @@
-# Nano Press
+# thinkNXG
 
-Nano Press automates the full lifecycle of a self-hosted Frappe/ERPNext deployment—from connecting a fresh server to shipping production-ready sites. It wraps Ansible automation, server health checks, app management, and site provisioning into a guided workflow that lives inside your Frappe desk.
+thinkNXG automates the full lifecycle of a self-hosted Frappe/ERPNext deployment—from connecting a fresh server to shipping production-ready sites. It wraps Ansible automation, server health checks, app management, and site provisioning into a guided workflow that lives inside your Frappe desk.
 
-![Nano Press Dashboard](nano_press/public/images/dashboard.png)
+![thinkNXG Dashboard](thinknxg_deploy/public/images/dashboard.png)
 
-## Why teams choose Nano Press
+## Why teams choose thinkNXG
 
 - Automates server preparation (Docker, Traefik, lets-encrypt) and ongoing health checks.
 - Orchestrates benches, sites, and custom apps without leaving the Frappe UI.
@@ -14,10 +14,10 @@ Nano Press automates the full lifecycle of a self-hosted Frappe/ERPNext deployme
 
 ## Prerequisites
 
-- Frappe/ERPNext bench where the `nano_press` app is installed and enabled.
+- Frappe/ERPNext bench where the `thinknxg_deploy` app is installed and enabled.
 - Target VM or bare-metal host (Ubuntu 20.04 LTS or newer recommended) with SSH access.
 - User with `sudo` privileges on the target host.
-- Domain name (optional but required for HTTPS; Nano Press can provision a free `traefik.me` subdomain if you do not have one).
+- Domain name (optional but required for HTTPS; thinkNXG can provision a free `traefik.me` subdomain if you do not have one).
 - Open ports 22, 80, and 443 on the target network.
 
 > Docker, Docker Compose, Traefik, and other runtime dependencies are installed for you during the server preparation step.
@@ -27,18 +27,18 @@ Nano Press automates the full lifecycle of a self-hosted Frappe/ERPNext deployme
 1. Install the app on your bench:
    ```bash
    cd $PATH_TO_YOUR_BENCH
-   bench get-app https://github.com/<your-org>/nano_press.git --branch develop
-   bench install-app nano_press
+   bench get-app https://github.com/<your-org>/thinknxg_deploy.git --branch develop
+   bench install-app thinknxg_deploy
    ```
-2. Log in to your desk as a system manager and open **Nano Press** from the workspace sidebar.
+2. Log in to your desk as a system manager and open **thinkNXG** from the workspace sidebar.
 3. Follow the guided onboarding shown below to connect a server, add apps, and launch your site.
 
 ## Guided onboarding workflow
 
 | Step | What happens | Related doctypes | Watch the walkthrough |
 | --- | --- | --- | --- |
-| 1. Create a Server | Register the host, SSH credentials, and Traefik settings. Nano Press keeps the connection info and prepares the machine with Docker and dependencies. | `Server` | [Create a Server](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
-| 2. Verify Server Connection | Trigger an Ansible ping to confirm Nano Press can reach the host. | `Server` | [Verify Server Connection](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
+| 1. Create a Server | Register the host, SSH credentials, and Traefik settings. thinkNXG keeps the connection info and prepares the machine with Docker and dependencies. | `Server` | [Create a Server](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
+| 2. Verify Server Connection | Trigger an Ansible ping to confirm thinkNXG can reach the host. | `Server` | [Verify Server Connection](https://drive.google.com/file/d/1LtpQADJkGMXgfdmlQG12rEYQcgfm9y-_/view?usp=sharing) |
 | 3. Add Frappe Apps | Add official or custom GitHub apps you want baked into your bench. Supports private repos via deploy keys. | `Apps` | [Add Frappe Apps](https://drive.google.com/file/d/1mRkhB61ZIk0NVC8P_KfnnIG-q401Mr68/view?usp=sharing) |
 | 4. Build Custom Image (optional) | Build a reusable Docker image that includes your chosen apps. Great for staging/prod parity or repeated rollouts. | `Custom Image` | [Build a Custom Image](https://drive.google.com/file/d/1X_N84--9Z6gFQuaJ0LZnReGEVRM7KsLW/view?usp=sharing) |
 | 5. Deploy Server | Launch a Frappe site with your selected apps, configure domains/SSL, and receive email notifications when it is live. | `Frappe Site` | [Deploy Your Server](https://drive.google.com/file/d/1qyBLdLIorqgm_V61DoUIFWqH78ltN-_G/view?usp=sharing) |
@@ -50,17 +50,17 @@ Nano Press automates the full lifecycle of a self-hosted Frappe/ERPNext deployme
 
 ## Operations checklist
 
-- **Monitor builds**: Track progress from the **Build Log** doctype; Nano Press also raises desk notifications and optional emails when a build or deploy completes.
+- **Monitor builds**: Track progress from the **Build Log** doctype; thinkNXG also raises desk notifications and optional emails when a build or deploy completes.
 - **Review automation output**: Each Ansible run is stored under `Ansible Log` for audit and troubleshooting.
 - **Rerun preparation**: If your server drifts, trigger the preparation playbook again from the Server dashboard to reinstall Docker or refresh Traefik certificates.
 - **Add more sites**: Once the server is verified, you can deploy additional benches or sites without repeating the onboarding steps.
 
 ## Development & contributing
 
-Nano Press uses [pre-commit](https://pre-commit.com/#installation) to keep Python, JS, and schema changes linted.
+thinkNXG uses [pre-commit](https://pre-commit.com/#installation) to keep Python, JS, and schema changes linted.
 
 ```bash
-cd apps/nano_press
+cd apps/thinknxg_deploy
 pre-commit install
 ```
 

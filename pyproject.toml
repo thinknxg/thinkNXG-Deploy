@@ -1,19 +1,23 @@
 [project]
-name = "nano_press"
+name = "thinknxg_deploy"
 authors = [
-    { name = "Venkatesh M", email = "venkateshvenki404224@gmail.com"}
+    { name = "thinkNXG Technologies", email = "sales@kreatao.com"}
 ]
-description = "A lightweight, modular, and extensible version of Frappe Press — built for small-scale publishing, blogging, or CMS-like use cases with minimal dependencies and faster performance."
+description = "thinkNXG Frappe & ERPNext Deployment Manager - install, configure, upgrade and maintain Frappe Version 16, ERPNext, thinkNXG and custom app stacks."
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe~=15.0.0" # Installed and managed by bench.
+    # "frappe>=16.0.0,<17.0.0" # Installed and managed by bench.
 ]
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]
 build-backend = "flit_core.buildapi"
+
+# Framework compatibility declared for bench / thinkNXG compatibility checks
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<17.0.0"
 
 # These dependencies are only installed when developer mode is enabled
 [tool.bench.dev-dependencies]
