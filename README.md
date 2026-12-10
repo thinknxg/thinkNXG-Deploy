@@ -70,7 +70,7 @@ Docker (with Compose and Buildx), Traefik and the other runtime dependencies are
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app https://github.com/thinknxg/Nano-Press --branch develop
+bench get-app https://github.com/thinknxg/thinkNXG-Press --branch develop
 bench --site your.site install-app thinknxg_deploy
 ```
 
@@ -183,7 +183,7 @@ Frappe, Frappe Framework and ERPNext are trademarks of Frappe Technologies Pvt. 
 
 ## Support
 
-- Issues and feature requests: <https://github.com/thinknxg/Nano-Press/issues>
+- Issues and feature requests: <https://github.com/thinknxg/thinkNXG-Press/issues>
 - Documentation: <https://docs.thinknxg.com/thinknxgframework>
 - Community: <https://discuss.thinknxg.com>
 - Sales: sales@kreatao.com

@@ -10,14 +10,14 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/thinknxg/Nano-Press.git"
+		"url": "git+https://github.com/thinknxg/thinkNXG-Press.git"
 	},
 	"author": "thinkNXG Technologies",
 	"license": "MIT",
 	"bugs": {
-		"url": "https://github.com/thinknxg/Nano-Press/issues"
+		"url": "https://github.com/thinknxg/thinkNXG-Press/issues"
 	},
-	"homepage": "https://github.com/thinknxg/Nano-Press#readme",
+	"homepage": "https://github.com/thinknxg/thinkNXG-Press#readme",
 	"dependencies": {
 		"@tailwindcss/cli": "^4.1.14",
 		"tailwindcss": "^4.1.14"
