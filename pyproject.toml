@@ -9,6 +9,10 @@ readme = "README.md"
 dynamic = ["version"]
 dependencies = [
     # "frappe>=16.0.0,<17.0.0" # Installed and managed by bench.
+    # Runs the deployment playbooks. Only ansible.builtin modules are used, so
+    # ansible-core is enough (no collections). pip picks the newest release
+    # that supports the bench's Python (3.10/3.11 for v15, 3.14 for v16).
+    "ansible-core>=2.15",
 ]
 
 [build-system]

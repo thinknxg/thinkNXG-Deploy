@@ -5,6 +5,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Mapping
@@ -29,6 +30,28 @@ class RunResult:
 		return json.dumps(asdict(self), ensure_ascii=False, indent=2)
 
 
+ANSIBLE_MISSING_MESSAGE = (
+	"{binary} was not found on this server. thinkNXG Deploy needs Ansible to run playbooks. "
+	"From the bench directory run `bench setup requirements` (or `./env/bin/pip install ansible-core`), "
+	"then `bench restart`."
+)
+
+
+def find_ansible_binary(name: str) -> str | None:
+	"""Locate an Ansible executable.
+
+	Bench workers run with the bench virtualenv's Python but usually without
+	``env/bin`` on PATH, so the copy installed as this app's dependency would
+	be invisible to a plain PATH lookup. Prefer the binary next to the running
+	interpreter, then fall back to PATH (a system-wide install).
+	"""
+	for directory in (Path(sys.executable).parent, Path(sys.prefix) / "bin"):
+		candidate = directory / name
+		if candidate.is_file() and os.access(candidate, os.X_OK):
+			return str(candidate)
+	return shutil.which(name)
+
+
 class AnsibleError(Exception):
 	"""Raised when an Ansible execution fails fatally."""
 
@@ -42,13 +65,13 @@ class AnsibleOps:
 		ansible_bin: str | None = None,
 		default_timeout: int = 1800,
 	):
-		self.ansible_playbook_bin = ansible_playbook_bin or shutil.which("ansible-playbook")
-		self.ansible_bin = ansible_bin or shutil.which("ansible")
+		self.ansible_playbook_bin = ansible_playbook_bin or find_ansible_binary("ansible-playbook")
+		self.ansible_bin = ansible_bin or find_ansible_binary("ansible")
 
 		if not self.ansible_playbook_bin:
-			raise FileNotFoundError("ansible-playbook not found in PATH.")
+			raise FileNotFoundError(ANSIBLE_MISSING_MESSAGE.format(binary="ansible-playbook"))
 		if not self.ansible_bin:
-			raise FileNotFoundError("ansible not found in PATH.")
+			raise FileNotFoundError(ANSIBLE_MISSING_MESSAGE.format(binary="ansible"))
 
 		self.base_env = os.environ.copy()
 		self.base_env["ANSIBLE_HOST_KEY_CHECKING"] = "True" if host_key_checking else "False"

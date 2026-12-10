@@ -59,6 +59,7 @@ ERPNext and every other app are independent of the framework source; thinkNXG Fr
 ## Prerequisites
 
 - A bench running Frappe v15 or v16 with the `thinknxg_deploy` app installed. The app itself is compatible with Frappe `>=15,<17`.
+- Ansible on the bench host. `ansible-core` is a declared dependency, so `bench get-app` installs it into the bench's virtualenv; workers find it there even when `env/bin` is not on PATH. On a bench where the app was added before this dependency existed, run `bench setup requirements` (or `./env/bin/pip install ansible-core`) and `bench restart`. Only `ansible.builtin` modules are used, so no Ansible collections are needed.
 - `git` on the bench host (used for repository validation and update checks), and outbound HTTPS to the Git hosts' APIs (`api.github.com` for the default catalog source).
 - A target VM or bare-metal host (Ubuntu 22.04 LTS or newer recommended) with SSH access and a `sudo`-capable user.
 - Ports 22, 80 and 443 open on the target.
@@ -72,6 +73,7 @@ Docker (with Compose and Buildx), Traefik and the other runtime dependencies are
 cd $PATH_TO_YOUR_BENCH
 bench get-app https://github.com/thinknxg/thinkNXG-Press --branch develop
 bench --site your.site install-app thinknxg_deploy
+bench restart
 ```
 
 Open **/self-host** (or the **thinkNXG** workspace in the desk) and follow the steps:

@@ -43,9 +43,13 @@
         executable: /bin/bash
 
     - name: Remove selected named volumes
-      community.docker.docker_volume:
-        name: "{{ project_name }}_{{ item }}"
-        state: absent
+      # Plain docker CLI: needs no extra Ansible collection on the controller
+      # and no Docker SDK for Python on the server.
+      ansible.builtin.command:
+        argv: ["docker", "volume", "rm", "{{ project_name }}_{{ item }}"]
+      register: volume_rm
+      changed_when: volume_rm.rc == 0
+      failed_when: volume_rm.rc != 0 and 'no such volume' not in (volume_rm.stderr | lower)
       loop: "{{ volumes_to_remove }}"
 
 
