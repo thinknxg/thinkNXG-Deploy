@@ -1,0 +1,222 @@
+{
+	"actions": [],
+	"autoname": "format:UPG-{#####}",
+	"creation": "2026-12-10 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"site",
+		"server_name",
+		"frappe_version",
+		"include_framework",
+		"framework_target_ref",
+		"column_break_main",
+		"status",
+		"take_backup",
+		"auto_rollback",
+		"allow_major_upgrade",
+		"apps_section",
+		"apps",
+		"result_section",
+		"from_image",
+		"to_image",
+		"new_custom_image",
+		"column_break_result",
+		"backup_path",
+		"started_at",
+		"finished_at",
+		"report_section",
+		"compatibility_report",
+		"upgrade_log"
+	],
+	"fields": [
+		{
+			"fieldname": "site",
+			"fieldtype": "Link",
+			"in_list_view": 1,
+			"label": "Site",
+			"link_filters": "[[\"Frappe Site\",\"docstatus\",\"=\",1]]",
+			"options": "Frappe Site",
+			"reqd": 1
+		},
+		{
+			"fetch_from": "site.server_name",
+			"fieldname": "server_name",
+			"fieldtype": "Link",
+			"label": "Server",
+			"options": "Server",
+			"read_only": 1
+		},
+		{
+			"description": "Blank: keep the site's current version",
+			"fieldname": "frappe_version",
+			"fieldtype": "Link",
+			"label": "Target Frappe Version",
+			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
+			"options": "App Version"
+		},
+		{
+			"default": "1",
+			"description": "Move the framework to the latest commit of its branch / the selected tag",
+			"fieldname": "include_framework",
+			"fieldtype": "Check",
+			"label": "Upgrade Framework"
+		},
+		{
+			"depends_on": "include_framework",
+			"fieldname": "framework_target_ref",
+			"fieldtype": "Data",
+			"label": "Framework Target Ref"
+		},
+		{
+			"fieldname": "column_break_main",
+			"fieldtype": "Column Break"
+		},
+		{
+			"default": "Draft",
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"label": "Status",
+			"options": "Draft\nQueued\nChecking\nBacking Up\nBuilding Image\nDeploying\nMigrating\nCompleted\nFailed\nRolled Back",
+			"read_only": 1
+		},
+		{
+			"default": "1",
+			"fieldname": "take_backup",
+			"fieldtype": "Check",
+			"label": "Take Backup Before Upgrade"
+		},
+		{
+			"default": "1",
+			"fieldname": "auto_rollback",
+			"fieldtype": "Check",
+			"label": "Roll Back Automatically On Failure"
+		},
+		{
+			"default": "0",
+			"description": "Required to move a site to a different Frappe major version",
+			"fieldname": "allow_major_upgrade",
+			"fieldtype": "Check",
+			"label": "Allow Major Version Change"
+		},
+		{
+			"fieldname": "apps_section",
+			"fieldtype": "Section Break",
+			"label": "Apps"
+		},
+		{
+			"fieldname": "apps",
+			"fieldtype": "Table",
+			"label": "Apps",
+			"options": "Site Upgrade App"
+		},
+		{
+			"fieldname": "result_section",
+			"fieldtype": "Section Break",
+			"label": "Result"
+		},
+		{
+			"fieldname": "from_image",
+			"fieldtype": "Data",
+			"label": "From Image",
+			"read_only": 1
+		},
+		{
+			"fieldname": "to_image",
+			"fieldtype": "Data",
+			"label": "To Image",
+			"read_only": 1
+		},
+		{
+			"fieldname": "new_custom_image",
+			"fieldtype": "Link",
+			"label": "New Custom Image",
+			"options": "Custom Image",
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_result",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "backup_path",
+			"fieldtype": "Data",
+			"label": "Backup Location",
+			"read_only": 1
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started At",
+			"read_only": 1
+		},
+		{
+			"fieldname": "finished_at",
+			"fieldtype": "Datetime",
+			"label": "Finished At",
+			"read_only": 1
+		},
+		{
+			"collapsible": 1,
+			"fieldname": "report_section",
+			"fieldtype": "Section Break",
+			"label": "Report"
+		},
+		{
+			"fieldname": "compatibility_report",
+			"fieldtype": "Code",
+			"label": "Compatibility Report",
+			"options": "JSON",
+			"read_only": 1
+		},
+		{
+			"fieldname": "upgrade_log",
+			"fieldtype": "Long Text",
+			"label": "Upgrade Log",
+			"read_only": 1
+		}
+	],
+	"grid_page_length": 50,
+	"links": [],
+	"modified": "2026-12-10 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Site Upgrade",
+	"naming_rule": "Expression",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "System Manager",
+			"share": 1,
+			"write": 1
+		},
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "thinkNXG Deploy User",
+			"share": 1,
+			"write": 1,
+			"if_owner": 1
+		}
+	],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"title_field": "site",
+	"track_changes": 1
+}

@@ -1,105 +1,150 @@
+---
+# Build a thinkNXG layered image on the target server.
+#
+# Required vars (supplied by Custom Image.build_custom_image):
+#   image_name           unique image tag, e.g. erp-stack:20261210101500
+#   frappe_branch        framework branch or tag (e.g. version-16)
+#   base_image_prefix    frappe_docker base/build image namespace (frappe)
+#   base_image_tag       frappe_docker base/build image tag (version-16)
+#   frappe_docker_repo   frappe_docker repository (runtime resources)
+#   frappe_docker_ref    frappe_docker branch / tag / commit
+#   apps_json            SECRET - apps.json content (may contain tokens)
+#   frappe_path          SECRET - framework repository URL (may contain a token)
+# Optional:
+#   frappe_commit        pin the framework to this commit
 - hosts: all
   become: true
-  gather_facts: true
+  gather_facts: false
 
   vars:
-    build_dir: "/tmp/custom_image_builds"
-    frappe_docker_dir: "/tmp/frappe_docker"
-    build_env_path: "{{ build_dir }}/build.env"
-    default_frappe_app: "https://github.com/frappe/frappe"
-    apps_json_base64: "{{ apps_json_base64 | default(omit) }}"
-    image_name: "{{ image_name }}"
-    # frappe_path: "{{ frappe_path | default(default_frappe_app) }}"
-    frappe_version: "{{ frappe_version | default('version-15') }}"
-    cleanup_tmp_files: true
-    force_build: true
-    build_log_path: "{{ build_dir }}/{{ image_name | regex_replace('/', '_') }}.build.log"
-
-  pre_tasks:
-    - name: Ensure build directory exists
-      ansible.builtin.file:
-        path: "{{ build_dir }}"
-        state: directory
-        mode: "0755"
+    build_root: "/opt/thinknxg/builds"
+    build_id: "{{ image_name | regex_replace('[^a-zA-Z0-9_.-]', '_') }}"
+    build_dir: "{{ build_root }}/{{ build_id }}"
+    context_dir: "{{ build_dir }}/context"
+    secrets_dir: "{{ build_dir }}/secrets"
+    build_log_path: "{{ build_root }}/{{ build_id }}.build.log"
+    frappe_commit: ""
+    cleanup_build_dir: true
 
   tasks:
-    - name: Check docker daemon is available
-      ansible.builtin.command: docker info
-      register: docker_info
-      failed_when: docker_info.rc != 0
-      changed_when: false
-
-    - name: Clone or update frappe_docker repo
-      ansible.builtin.git:
-        repo: "https://github.com/frappe/frappe_docker"
-        dest: "{{ frappe_docker_dir }}"
-        update: yes
-        force: yes
-        accept_hostkey: yes
-
-    - name: Ensure apps_json_base64 is provided
+    - name: Validate build parameters
       ansible.builtin.assert:
         that:
-          - apps_json_base64 is defined
-          - apps_json_base64 | length > 0
-        fail_msg: "You must supply 'apps_json_base64' (base64 encoded apps.json)."
+          - image_name is match('^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+$')
+          - frappe_branch is match('^[A-Za-z0-9][A-Za-z0-9._/-]*$')
+          - base_image_tag is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+          - base_image_prefix is match('^[a-z0-9][a-z0-9._/-]*$')
+          - frappe_docker_ref is match('^[A-Za-z0-9][A-Za-z0-9._/-]*$')
+          - frappe_commit == '' or frappe_commit is match('^[0-9a-f]{7,64}$')
+          - frappe_path | length > 0
+        fail_msg: "Invalid build parameters."
+      no_log: true
 
-    - name: Write build.env with APPS_JSON_BASE64 (restricted perms)
-      ansible.builtin.copy:
-        dest: "{{ build_env_path }}"
-        content: "APPS_JSON_BASE64={{ apps_json_base64 }}\n"
-        mode: "0600"
-
-    - name: Check if image already exists
-      ansible.builtin.command: docker images --quiet "{{ image_name }}"
-      register: image_exists
-      failed_when: false
+    - name: Check docker daemon is available
+      ansible.builtin.command: docker info --format '{{ "{{" }}.ServerVersion{{ "}}" }}'
+      register: docker_info
       changed_when: false
 
-    - name: Debug - image already exists
-      ansible.builtin.debug:
-        msg: "Image {{ image_name }} already exists (id={{ image_exists.stdout }})."
-      when: image_exists.stdout | length > 0 and not force_build
+    - name: Check docker buildx (BuildKit secrets) is available
+      ansible.builtin.command: docker buildx version
+      register: buildx_check
+      changed_when: false
+      failed_when: buildx_check.rc != 0
 
-    - name: Build Docker image (layered Containerfile)
-      ansible.builtin.shell: |
-        set -euo pipefail
-        cd "{{ frappe_docker_dir }}"
-        source "{{ build_env_path }}"
-
-        echo "Starting Docker build at $(date)" >> "{{ build_log_path }}"
-        echo "Image tag: {{ image_name }}" >> "{{ build_log_path }}"
-
-        docker build \
-          --build-arg=FRAPPE_PATH="{{ frappe_path | default(default_frappe_app) }}" \
-          --build-arg=FRAPPE_BRANCH="{{ frappe_version }}" \
-          --build-arg=APPS_JSON_BASE64="$APPS_JSON_BASE64" \
-          --tag="{{ image_name }}" \
-          --file=images/layered/Containerfile . 2>&1 | tee -a "{{ build_log_path }}"
-      args:
-        executable: /bin/bash
-      register: docker_build_result
-      failed_when: docker_build_result.rc != 0
-      when: image_exists.stdout | length == 0 or force_build
-
-    - name: Verify image exists after build
-      ansible.builtin.command: docker images --quiet "{{ image_name }}"
-      register: image_verification
-      failed_when: image_verification.stdout == ""
-
-    - name: Optionally remove build.env
+    - name: Create build directories
       ansible.builtin.file:
-        path: "{{ build_env_path }}"
-        state: absent
-      when: cleanup_tmp_files
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ build_root }}"
+        - "{{ build_dir }}"
+        - "{{ secrets_dir }}"
 
-    - name: Show build summary
-      ansible.builtin.debug:
-        msg: |
-          ===== BUILD SUMMARY =====
-          Image: {{ image_name }}
-          Frappe branch: {{ frappe_version }}
-          Build invoked: {{ (image_exists.stdout | length == 0) or force_build }}
-          Build changed: {{ docker_build_result is defined and docker_build_result.rc == 0 }}
-          Image ID: {{ image_verification.stdout }}
-          Build log: {{ build_log_path }}
+    - name: Build with guaranteed secret cleanup
+      block:
+        - name: Fetch frappe_docker runtime resources
+          ansible.builtin.git:
+            repo: "{{ frappe_docker_repo }}"
+            dest: "{{ context_dir }}"
+            version: "{{ frappe_docker_ref }}"
+            depth: 1
+            force: true
+            accept_hostkey: true
+
+        - name: Copy thinkNXG Containerfile into build context
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../files/{{ item }}"
+            dest: "{{ context_dir }}/thinknxg/{{ item }}"
+            mode: "0644"
+          loop:
+            - Containerfile
+            - stack_manifest.py
+
+        - name: Write build secrets (restricted permissions)
+          ansible.builtin.copy:
+            dest: "{{ secrets_dir }}/{{ item.name }}"
+            content: "{{ item.value }}"
+            mode: "0600"
+          loop:
+            - { name: "apps.json", value: "{{ apps_json | default('[]', true) }}" }
+            - { name: "frappe_path", value: "{{ frappe_path }}" }
+          loop_control:
+            label: "{{ item.name }}"
+          no_log: true
+
+        - name: Build image
+          ansible.builtin.shell: |
+            set -euo pipefail
+            cd "{{ context_dir }}"
+            {
+              echo "=== thinkNXG image build started $(date -Is) ==="
+              echo "Image: {{ image_name }}"
+              echo "Framework ref: {{ frappe_branch }} {{ frappe_commit }}"
+              echo "Base images: {{ base_image_prefix }}/{build,base}:{{ base_image_tag }}"
+            } >> "{{ build_log_path }}"
+            DOCKER_BUILDKIT=1 docker buildx build --load \
+              --secret id=apps_json,src="{{ secrets_dir }}/apps.json" \
+              --secret id=frappe_path,src="{{ secrets_dir }}/frappe_path" \
+              --build-arg BASE_IMAGE_PREFIX="{{ base_image_prefix }}" \
+              --build-arg BASE_IMAGE_TAG="{{ base_image_tag }}" \
+              --build-arg FRAPPE_BRANCH="{{ frappe_branch }}" \
+              --build-arg FRAPPE_COMMIT="{{ frappe_commit }}" \
+              --build-arg CACHE_BUST="{{ build_id }}" \
+              --label "io.thinknxg.build-id={{ build_id }}" \
+              --tag "{{ image_name }}" \
+              --file thinknxg/Containerfile . 2>&1 | sed -E 's#(https?://)[^/@[:space:]]+@#\1********@#g' >> "{{ build_log_path }}"
+          args:
+            executable: /bin/bash
+          register: docker_build_result
+          changed_when: true
+
+        - name: Read build manifest from image
+          ansible.builtin.command: >-
+            docker run --rm --entrypoint cat {{ image_name }} /home/frappe/frappe-bench/thinknxg-build.json
+          register: build_manifest
+          changed_when: false
+          failed_when: false
+
+        - name: Show build manifest
+          ansible.builtin.debug:
+            msg: "THINKNXG_MANIFEST {{ build_manifest.stdout | default('{}') }}"
+
+      rescue:
+        - name: Show build log tail
+          ansible.builtin.command: tail -n 80 "{{ build_log_path }}"
+          register: build_log_tail
+          changed_when: false
+          failed_when: false
+
+        - name: Fail build
+          ansible.builtin.fail:
+            msg: "Image build failed. Last log lines: {{ build_log_tail.stdout_lines | default([]) | join(' | ') }}"
+
+      always:
+        - name: Remove build secrets and context
+          ansible.builtin.file:
+            path: "{{ build_dir }}"
+            state: absent
+          when: cleanup_build_dir | bool
+          no_log: true

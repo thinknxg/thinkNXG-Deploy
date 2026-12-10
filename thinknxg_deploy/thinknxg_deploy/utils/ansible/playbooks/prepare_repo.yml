@@ -1,11 +1,25 @@
+---
+# Create the per-bench deployment directory that holds the compose file and .env.
 - hosts: all
   become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
   tasks:
-    - name: Install Frappe Docker inside the site user home directory
-      ansible.builtin.git:
-        repo: https://github.com/frappe/frappe_docker.git
-        dest: "/home/{{ bench_name }}/"
-        version: main
-        update: yes
-        force: yes
+    - name: Validate bench name
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+        fail_msg: "Invalid bench name."
 
+    - name: Create deployment directory
+      ansible.builtin.file:
+        path: "{{ repo_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Create backup directory
+      ansible.builtin.file:
+        path: "{{ repo_dir }}/backups"
+        state: directory
+        mode: "0700"

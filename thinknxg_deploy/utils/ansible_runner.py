@@ -2,11 +2,11 @@ import json
 
 import frappe
 
+from thinknxg_deploy.stack.redact import redact_obj
 from thinknxg_deploy.thinknxg_deploy.doctype.ansible_log.ansible_log import log_ansible_result
 from thinknxg_deploy.thinknxg_deploy.utils.ansible.src.AnsibleRunner import AnsibleOps
 
 
-@frappe.whitelist()
 def run_playbook(**kwargs):
 	"""
 	Run an Ansible playbook on a server and log the result.
@@ -36,6 +36,8 @@ def run_playbook(**kwargs):
 		become = bool(kwargs.get("become", False))
 		become_user = kwargs.get("become_user")
 		timeout = kwargs.get("timeout")
+		# Values that must never reach logs / UI (tokens, passwords).
+		secrets = [s for s in (kwargs.get("secrets") or []) if s]
 
 		runner = AnsibleOps()
 		result = runner.run_playbook(
@@ -47,6 +49,8 @@ def run_playbook(**kwargs):
 			become_user=become_user,
 			timeout=int(timeout) if timeout else None,
 		)
+
+		result = redact_obj(result, secrets)
 
 		stats = result.get("stats", {})
 		host_stats = next(iter(stats.values())) if stats else {}
@@ -79,8 +83,9 @@ def run_playbook(**kwargs):
 		}
 
 	except Exception as e:
-		frappe.log_error(frappe.get_traceback(), "run_playbook API error")
-		return {"status": "error", "message": str(e)}
+		secrets = [s for s in (kwargs.get("secrets") or []) if s]
+		frappe.log_error(redact_obj(frappe.get_traceback(), secrets), "run_playbook API error")
+		return {"status": "error", "message": redact_obj(str(e), secrets)}
 
 
 @frappe.whitelist()
@@ -103,6 +108,10 @@ def ping_server(**kwargs):
 
 		if not host and not server_name:
 			frappe.throw("Provide either 'host' (server_ip) or 'server_name'")
+
+		target = server_name or frappe.db.get_value("Server", {"server_ip": host}, "name")
+		if not target or not frappe.has_permission("Server", "write", target):
+			frappe.throw(frappe._("Not permitted to verify this server."), frappe.PermissionError)
 
 		runner = AnsibleOps()
 		result = runner.run_ping(
@@ -144,3 +153,47 @@ def ping_server(**kwargs):
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "ping_server API error")
 		return {"status": "error", "message": str(e)}
+
+
+def extract_marker(result: dict, marker: str) -> list:
+	"""Collect JSON payloads printed by playbooks as ``debug: msg: "<MARKER> {json}"``."""
+	payloads = []
+	raw = (result.get("data") or result).get("raw_json") or {}
+	for play in raw.get("plays", []):
+		for task in play.get("tasks", []):
+			for host_result in (task.get("hosts") or {}).values():
+				msg = host_result.get("msg")
+				if isinstance(msg, str) and msg.startswith(marker + " "):
+					try:
+						payloads.append(json.loads(msg[len(marker) + 1 :]))
+					except ValueError:
+						payloads.append(msg[len(marker) + 1 :])
+	return payloads
+
+
+def failure_message(result: dict) -> str:
+	"""Best human readable error out of a failed playbook result."""
+	raw = (result.get("data") or {}).get("raw_json") or {}
+	for play in raw.get("plays", []):
+		for task in play.get("tasks", []):
+			for host_result in (task.get("hosts") or {}).values():
+				if host_result.get("failed") or host_result.get("unreachable"):
+					return str(host_result.get("msg") or host_result.get("stderr") or "")[:2000]
+	data = result.get("data") or {}
+	return str(result.get("message") or data.get("stderr_tail") or "Unknown error")[:2000]
+
+
+def ping_all_servers():
+	"""Scheduled health check of every registered server."""
+	for name in frappe.get_all(
+		"Server", filters={"verify_status": ("in", ("Verified", "Prepared"))}, pluck="name"
+	):
+		try:
+			runner = AnsibleOps()
+			if runner.run_ping(server_name=name).get("ok"):
+				frappe.db.set_value("Server", name, "last_verified_at", frappe.utils.now_datetime())
+			else:
+				# Keep the prepared status; just surface the problem.
+				frappe.log_error(f"Server {name} is unreachable", "thinkNXG server health check")
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "thinkNXG server health check")

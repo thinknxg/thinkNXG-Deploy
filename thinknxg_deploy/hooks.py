@@ -94,7 +94,8 @@ fixtures = [
 # ------------
 
 # before_install = "thinknxg_deploy.install.before_install"
-# after_install = "thinknxg_deploy.install.after_install"
+after_install = "thinknxg_deploy.install.after_install"
+after_migrate = "thinknxg_deploy.install.after_migrate"
 
 # Uninstallation
 # ------------
@@ -154,7 +155,7 @@ fixtures = [
 scheduler_events = {
 	"cron": {
 		"*/5 * * * *": [
-			"thinknxg_deploy.utils.ansible_runner.ping_server",
+			"thinknxg_deploy.utils.ansible_runner.ping_all_servers",
 		],
 	}
 }

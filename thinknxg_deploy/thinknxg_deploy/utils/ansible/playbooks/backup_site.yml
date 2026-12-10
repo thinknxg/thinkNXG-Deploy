@@ -1,0 +1,40 @@
+---
+# Take a full site backup (database + public/private files) and copy it out of
+# the Docker volume to the host, so it survives volume removal.
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
+    backup_id: "{{ lookup('pipe', 'date +%Y%m%d%H%M%S') }}"
+    container_path: "/home/frappe/frappe-bench/sites/thinknxg-backups/{{ backup_id }}"
+    host_path: "{{ repo_dir }}/backups/{{ backup_id }}"
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+
+    - name: Run bench backup
+      ansible.builtin.command: >-
+        {{ compose }} exec -T backend
+        bench --site {{ site_url }} backup --with-files --backup-path {{ container_path }}
+      args:
+        chdir: "{{ repo_dir }}"
+
+    - name: Copy backup to host
+      ansible.builtin.command: "{{ compose }} cp backend:{{ container_path }} {{ host_path }}"
+      args:
+        chdir: "{{ repo_dir }}"
+
+    - name: Restrict backup permissions
+      ansible.builtin.file:
+        path: "{{ host_path }}"
+        mode: "u=rwX,g=,o="
+        recurse: true
+
+    - name: Report backup location
+      ansible.builtin.debug:
+        msg: "THINKNXG_BACKUP {{ {'id': backup_id, 'host_path': host_path, 'container_path': container_path} | to_json }}"

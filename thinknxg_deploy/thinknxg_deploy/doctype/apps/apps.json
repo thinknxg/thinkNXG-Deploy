@@ -5,20 +5,52 @@
 	"doctype": "DocType",
 	"engine": "InnoDB",
 	"field_order": [
+		"app_section",
 		"app_name",
 		"scrubbed_name",
-		"repo_url",
-		"repository_owner",
-		"column_break_jjcw",
-		"branch",
-		"order",
-		"pat_token",
+		"app_category",
+		"publisher",
+		"column_break_app",
+		"app_logo",
+		"enabled",
 		"is_public",
+		"order",
+		"is_framework",
 		"frappe",
-		"enabled"
+		"repository_section",
+		"repo_url",
+		"ref_type",
+		"branch",
+		"column_break_repo",
+		"git_host",
+		"repository_owner",
+		"repository_name",
+		"versions_section",
+		"version_refs",
+		"auth_section",
+		"auth_username",
+		"column_break_auth",
+		"pat_token",
+		"metadata_section",
+		"validation_status",
+		"last_validated_at",
+		"detected_title",
+		"detected_version",
+		"resolved_commit",
+		"column_break_meta",
+		"frappe_requirement",
+		"requires_python",
+		"required_apps",
+		"validation_message"
 	],
 	"fields": [
 		{
+			"fieldname": "app_section",
+			"fieldtype": "Section Break",
+			"label": "Application"
+		},
+		{
+			"description": "Display name, e.g. ERPNext",
 			"fieldname": "app_name",
 			"fieldtype": "Data",
 			"in_list_view": 1,
@@ -27,71 +59,226 @@
 			"unique": 1
 		},
 		{
-			"fieldname": "repo_url",
+			"description": "Python package / bench app name (detected from the repository)",
+			"fieldname": "scrubbed_name",
 			"fieldtype": "Data",
 			"in_list_view": 1,
-			"label": "Repository URL",
+			"label": "App Package"
+		},
+		{
+			"default": "Custom",
+			"fieldname": "app_category",
+			"fieldtype": "Select",
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"label": "Category",
+			"options": "Framework\nFrappe Official\nthinkNXG\nThird Party\nCustom",
 			"reqd": 1
 		},
 		{
-			"fieldname": "column_break_jjcw",
+			"fieldname": "publisher",
+			"fieldtype": "Data",
+			"label": "Publisher"
+		},
+		{
+			"fieldname": "column_break_app",
 			"fieldtype": "Column Break"
 		},
 		{
-			"fieldname": "branch",
-			"fieldtype": "Data",
-			"in_list_view": 1,
-			"label": "Branch",
-			"reqd": 1
+			"fieldname": "app_logo",
+			"fieldtype": "Attach Image",
+			"label": "App Logo"
 		},
 		{
-			"fieldname": "order",
-			"fieldtype": "Int",
-			"label": "Order",
-			"non_negative": 1
-		},
-		{
-			"depends_on": "eval: doc.is_public == 0",
-			"fieldname": "pat_token",
-			"fieldtype": "Data",
-			"label": "PAT Token",
-			"mandatory_depends_on": "eval: doc.is_private == 1"
-		},
-		{
-			"fieldname": "scrubbed_name",
-			"fieldtype": "Data",
-			"hidden": 1,
-			"label": "Scrubbed Name"
-		},
-		{
-			"fieldname": "repository_owner",
-			"fieldtype": "Data",
-			"hidden": 1,
-			"label": "Repository Owner"
-		},
-		{
-			"default": "0",
+			"default": "1",
 			"fieldname": "enabled",
 			"fieldtype": "Check",
 			"label": "Enabled"
 		},
 		{
-			"default": "0",
+			"default": "1",
 			"fieldname": "is_public",
 			"fieldtype": "Check",
-			"label": "Public"
+			"label": "Public Repository"
+		},
+		{
+			"default": "999",
+			"description": "Tie-breaker only; dependencies always install first",
+			"fieldname": "order",
+			"fieldtype": "Int",
+			"label": "Install Order",
+			"non_negative": 1
+		},
+		{
+			"description": "Repository provides the Frappe Framework (package 'frappe')",
+			"fieldname": "is_framework",
+			"fieldtype": "Check",
+			"label": "Framework Source",
+			"read_only": 1
 		},
 		{
 			"default": "0",
 			"fieldname": "frappe",
 			"fieldtype": "Check",
-			"label": "Frappe"
+			"hidden": 1,
+			"label": "Frappe (legacy)"
+		},
+		{
+			"fieldname": "repository_section",
+			"fieldtype": "Section Break",
+			"label": "Repository"
+		},
+		{
+			"description": "Any HTTPS Git URL, e.g. https://github.com/thinknxg/thinkNXG",
+			"fieldname": "repo_url",
+			"fieldtype": "Data",
+			"label": "Repository URL",
+			"options": "URL",
+			"reqd": 1
+		},
+		{
+			"default": "Branch",
+			"fieldname": "ref_type",
+			"fieldtype": "Select",
+			"label": "Ref Type",
+			"options": "Branch\nTag"
+		},
+		{
+			"fieldname": "branch",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Default Branch / Tag",
+			"reqd": 1
+		},
+		{
+			"fieldname": "column_break_repo",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "git_host",
+			"fieldtype": "Data",
+			"label": "Git Host",
+			"read_only": 1
+		},
+		{
+			"fieldname": "repository_owner",
+			"fieldtype": "Data",
+			"label": "Owner / Organisation",
+			"read_only": 1
+		},
+		{
+			"fieldname": "repository_name",
+			"fieldtype": "Data",
+			"label": "Repository Name",
+			"read_only": 1
+		},
+		{
+			"collapsible": 1,
+			"description": "Branch or tag to use for each Frappe version. Falls back to the default branch / tag.",
+			"fieldname": "versions_section",
+			"fieldtype": "Section Break",
+			"label": "Per-Version References"
+		},
+		{
+			"fieldname": "version_refs",
+			"fieldtype": "Table",
+			"label": "Version References",
+			"options": "App Version Ref"
+		},
+		{
+			"depends_on": "eval:!doc.is_public",
+			"fieldname": "auth_section",
+			"fieldtype": "Section Break",
+			"label": "Authentication"
+		},
+		{
+			"description": "Leave blank for provider default (GitHub: x-access-token, GitLab: oauth2, Bitbucket: x-token-auth)",
+			"fieldname": "auth_username",
+			"fieldtype": "Data",
+			"label": "Username"
+		},
+		{
+			"fieldname": "column_break_auth",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "pat_token",
+			"fieldtype": "Password",
+			"label": "Access Token",
+			"length": 500,
+			"mandatory_depends_on": "eval:!doc.is_public"
+		},
+		{
+			"collapsible": 1,
+			"fieldname": "metadata_section",
+			"fieldtype": "Section Break",
+			"label": "Detected Metadata"
+		},
+		{
+			"default": "Not Validated",
+			"fieldname": "validation_status",
+			"fieldtype": "Select",
+			"in_list_view": 1,
+			"label": "Validation Status",
+			"options": "Not Validated\nValid\nInvalid",
+			"read_only": 1
+		},
+		{
+			"fieldname": "last_validated_at",
+			"fieldtype": "Datetime",
+			"label": "Last Validated At",
+			"read_only": 1
+		},
+		{
+			"fieldname": "detected_title",
+			"fieldtype": "Data",
+			"label": "Detected Title",
+			"read_only": 1
+		},
+		{
+			"fieldname": "detected_version",
+			"fieldtype": "Data",
+			"label": "Detected Version",
+			"read_only": 1
+		},
+		{
+			"fieldname": "resolved_commit",
+			"fieldtype": "Data",
+			"label": "Resolved Commit",
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_meta",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "frappe_requirement",
+			"fieldtype": "Data",
+			"label": "Framework Requirement",
+			"read_only": 1
+		},
+		{
+			"fieldname": "requires_python",
+			"fieldtype": "Data",
+			"label": "Requires Python",
+			"read_only": 1
+		},
+		{
+			"fieldname": "required_apps",
+			"fieldtype": "Small Text",
+			"label": "Required Apps",
+			"read_only": 1
+		},
+		{
+			"fieldname": "validation_message",
+			"fieldtype": "Small Text",
+			"label": "Validation Message",
+			"read_only": 1
 		}
 	],
 	"grid_page_length": 50,
-	"index_web_pages_for_search": 1,
 	"links": [],
-	"modified": "2025-10-24 19:24:48.880196",
+	"modified": "2026-12-10 10:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Apps",
@@ -111,19 +298,34 @@
 			"write": 1
 		},
 		{
-			"create": 1,
-			"delete": 1,
-			"email": 1,
-			"export": 1,
-			"print": 1,
+			"role": "thinkNXG Deploy User",
 			"read": 1,
 			"report": 1,
+			"export": 0,
+			"print": 0,
+			"email": 0,
+			"share": 0,
+			"create": 0,
+			"write": 0,
+			"delete": 0,
+			"if_owner": 0
+		},
+		{
 			"role": "thinkNXG Deploy User",
-			"share": 1,
-			"write": 1
+			"read": 1,
+			"report": 1,
+			"export": 0,
+			"print": 0,
+			"email": 0,
+			"share": 0,
+			"create": 1,
+			"write": 1,
+			"delete": 1,
+			"if_owner": 1
 		}
 	],
 	"row_format": "Dynamic",
+	"search_fields": "scrubbed_name,app_category,repo_url",
 	"sort_field": "creation",
 	"sort_order": "DESC",
 	"states": [],

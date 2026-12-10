@@ -2,21 +2,100 @@
 	"actions": [],
 	"creation": "2025-08-11 20:57:16.378865",
 	"doctype": "DocType",
+	"editable_grid": 1,
 	"engine": "InnoDB",
-	"field_order": ["app_name"],
+	"field_order": [
+		"app_name",
+		"app_package",
+		"ref_type",
+		"ref",
+		"pin_commit",
+		"resolved_commit",
+		"installed_version",
+		"latest_commit",
+		"available_ref",
+		"update_available"
+	],
 	"fields": [
 		{
 			"fieldname": "app_name",
 			"fieldtype": "Link",
 			"in_list_view": 1,
-			"label": "App Name",
+			"label": "App",
 			"options": "Apps",
 			"reqd": 1
+		},
+		{
+			"fetch_from": "app_name.scrubbed_name",
+			"fieldname": "app_package",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Package",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ref_type",
+			"fieldtype": "Select",
+			"label": "Ref Type",
+			"options": "\nBranch\nTag"
+		},
+		{
+			"allow_on_submit": 1,
+			"description": "Blank: use the app's reference for the selected Frappe version",
+			"fieldname": "ref",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Branch / Tag"
+		},
+		{
+			"allow_on_submit": 1,
+			"description": "Build exactly the resolved commit (used to keep apps unchanged during individual upgrades)",
+			"fieldname": "pin_commit",
+			"fieldtype": "Check",
+			"label": "Pin Commit"
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "resolved_commit",
+			"fieldtype": "Data",
+			"label": "Commit",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "installed_version",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Installed Version",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "latest_commit",
+			"fieldtype": "Data",
+			"label": "Latest Commit",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "available_ref",
+			"fieldtype": "Data",
+			"label": "Available Release",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "update_available",
+			"fieldtype": "Check",
+			"in_list_view": 1,
+			"label": "Update Available",
+			"read_only": 1
 		}
 	],
 	"istable": 1,
 	"links": [],
-	"modified": "2025-08-18 22:55:30.871814",
+	"modified": "2026-12-10 10:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "App Install Item",

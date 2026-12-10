@@ -1,0 +1,198 @@
+{
+	"actions": [],
+	"autoname": "field:scrubbed_version",
+	"creation": "2026-12-10 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"version",
+		"scrubbed_version",
+		"major",
+		"column_break_main",
+		"enabled",
+		"is_default",
+		"badge_image",
+		"description",
+		"runtime_section",
+		"python_version",
+		"node_version",
+		"base_image_prefix",
+		"base_image_tag",
+		"default_docker_image",
+		"column_break_runtime",
+		"mariadb_image",
+		"mariadb_args",
+		"mariadb_healthcheck",
+		"redis_image",
+		"recipe_section",
+		"frappe_docker_repo",
+		"column_break_recipe",
+		"frappe_docker_ref"
+	],
+	"fields": [
+		{
+			"description": "e.g. Frappe Version 16",
+			"fieldname": "version",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Version Label",
+			"reqd": 1
+		},
+		{
+			"description": "Default Git branch of the framework for this version, e.g. version-16",
+			"fieldname": "scrubbed_version",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Framework Branch",
+			"reqd": 1,
+			"unique": 1
+		},
+		{
+			"fieldname": "major",
+			"fieldtype": "Int",
+			"in_list_view": 1,
+			"label": "Major Version",
+			"non_negative": 1,
+			"reqd": 1
+		},
+		{
+			"fieldname": "column_break_main",
+			"fieldtype": "Column Break"
+		},
+		{
+			"default": "1",
+			"fieldname": "enabled",
+			"fieldtype": "Check",
+			"in_list_view": 1,
+			"label": "Enabled"
+		},
+		{
+			"default": "0",
+			"fieldname": "is_default",
+			"fieldtype": "Check",
+			"label": "Default Version"
+		},
+		{
+			"fieldname": "badge_image",
+			"fieldtype": "Attach Image",
+			"label": "Badge Image"
+		},
+		{
+			"fieldname": "description",
+			"fieldtype": "Small Text",
+			"label": "Description"
+		},
+		{
+			"fieldname": "runtime_section",
+			"fieldtype": "Section Break",
+			"label": "Runtime"
+		},
+		{
+			"fieldname": "python_version",
+			"fieldtype": "Data",
+			"label": "Python Version"
+		},
+		{
+			"fieldname": "node_version",
+			"fieldtype": "Data",
+			"label": "Node.js Version"
+		},
+		{
+			"default": "frappe",
+			"description": "Registry namespace of the frappe_docker build/base images",
+			"fieldname": "base_image_prefix",
+			"fieldtype": "Data",
+			"label": "Base Image Prefix"
+		},
+		{
+			"description": "Tag of <prefix>/build and <prefix>/base images, e.g. version-16",
+			"fieldname": "base_image_tag",
+			"fieldtype": "Data",
+			"label": "Base Image Tag"
+		},
+		{
+			"description": "Prebuilt image used when no custom image is built",
+			"fieldname": "default_docker_image",
+			"fieldtype": "Data",
+			"label": "Default Prebuilt Image"
+		},
+		{
+			"fieldname": "column_break_runtime",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "mariadb_image",
+			"fieldtype": "Data",
+			"label": "MariaDB Image"
+		},
+		{
+			"description": "One argument per line",
+			"fieldname": "mariadb_args",
+			"fieldtype": "Small Text",
+			"label": "MariaDB Server Arguments"
+		},
+		{
+			"fieldname": "mariadb_healthcheck",
+			"fieldtype": "Data",
+			"label": "MariaDB Health Check Command"
+		},
+		{
+			"fieldname": "redis_image",
+			"fieldtype": "Data",
+			"label": "Redis Image"
+		},
+		{
+			"fieldname": "recipe_section",
+			"fieldtype": "Section Break",
+			"label": "Build Recipe"
+		},
+		{
+			"default": "https://github.com/frappe/frappe_docker",
+			"fieldname": "frappe_docker_repo",
+			"fieldtype": "Data",
+			"label": "frappe_docker Repository"
+		},
+		{
+			"fieldname": "column_break_recipe",
+			"fieldtype": "Column Break"
+		},
+		{
+			"description": "Branch, tag or commit of frappe_docker providing runtime resources",
+			"fieldname": "frappe_docker_ref",
+			"fieldtype": "Data",
+			"label": "frappe_docker Ref"
+		}
+	],
+	"grid_page_length": 50,
+	"links": [],
+	"modified": "2026-12-10 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "App Version",
+	"naming_rule": "By fieldname",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "System Manager",
+			"share": 1,
+			"write": 1
+		},
+		{
+			"read": 1,
+			"role": "thinkNXG Deploy User"
+		}
+	],
+	"row_format": "Dynamic",
+	"show_title_field_in_link": 1,
+	"sort_field": "major",
+	"sort_order": "DESC",
+	"states": [],
+	"title_field": "version"
+}

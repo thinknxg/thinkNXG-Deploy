@@ -61,3 +61,8 @@ typing-modules = ["frappe.types.DF"]
 quote-style = "double"
 indent-style = "tab"
 docstring-code-format = true
+
+[tool.pytest.ini_options]
+# Unit tests for the framework-independent stack library; doctype tests
+# (test_*.py next to the doctypes) need a bench and run with `bench run-tests`.
+testpaths = ["thinknxg_deploy/tests"]

@@ -1,83 +1,433 @@
+"""Public (logged-in) API used by the thinkNXG installer UI.
+
+Every endpoint requires a logged-in user and checks document permissions.
+Credentials are accepted on input only; they are stored in encrypted Password
+fields and never returned or logged.
+"""
+
+import ipaddress
+import re
 import subprocess
 
 import frappe
 from frappe import _
 
+from thinknxg_deploy.stack import catalog
+from thinknxg_deploy.stack.compat import sort_tags
+from thinknxg_deploy.stack.gitrepo import (
+	REF_BRANCH,
+	REF_TAG,
+	GitClient,
+	GitOperationError,
+	RepoValidationError,
+	parse_repo_url,
+	scrub_app_name,
+	validate_app_name,
+	validate_ref,
+)
+from thinknxg_deploy.stack.redact import redact
+from thinknxg_deploy.thinknxg_deploy.utils import sources
 from thinknxg_deploy.utils.ansible_runner import AnsibleOps
 
+_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$")
 
-@frappe.whitelist(allow_guest=True)
+
+def _require_login():
+	if frappe.session.user == "Guest":
+		frappe.throw(_("Please log in to continue."), frappe.PermissionError)
+
+
+# ---------------------------------------------------------------------------
+# Server / domain checks
+# ---------------------------------------------------------------------------
+
+
+@frappe.whitelist()
 def ping_server(**kwargs):
+	"""Test SSH connectivity to a server that is being added."""
+	_require_login()
+	if not frappe.has_permission("Server", "create"):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	try:
-		host = kwargs.get("host")
-		user = kwargs.get("user")
+		host = (kwargs.get("host") or "").strip()
+		user = (kwargs.get("user") or "").strip()
 		port = kwargs.get("port")
 
-		if not host and not user and not port:
+		if not host or not user or not port:
 			frappe.throw(_("Missing required connection details: provide 'host', 'user', and 'port'"))
+		if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", host) or not re.fullmatch(
+			r"[a-z_][a-z0-9_-]{0,31}", user
+		):
+			frappe.throw(_("Invalid host or user name."))
+		port = int(port)
+		if not 0 < port < 65536:
+			frappe.throw(_("Invalid port."))
 
-		runner = AnsibleOps()
-		result = runner.run_ping(
-			host=host,
-			user=user,
-			port=port,
-		)
+		result = AnsibleOps().run_ping(host=host, user=user, port=port)
 		raw_json = result.get("raw_json", {})
 		message = (
 			raw_json.get("plays", [{}])[0].get("tasks", [{}])[0].get("hosts", {}).get(host, {}).get("msg", "")
 		)
-
 		ok = bool(result.get("ok"))
-		return {
-			"status": "success" if ok else "error",
-			"ok": ok,
-			"message": message,
-		}
-
+		return {"status": "success" if ok else "error", "ok": ok, "message": redact(str(message))}
 	except Exception as e:
-		return {"status": "error", "message": str(e)}
+		return {"status": "error", "message": redact(str(e))}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def check_domain_resolves_to_ip(domain: str, expected_ip: str) -> dict:
-	"""Check if domain resolves to given IP using dig."""
+	"""Check whether a domain resolves to the server's IP address."""
+	_require_login()
+	domain = (domain or "").strip().lower().rstrip(".")
+	if not _DOMAIN_RE.match(domain):
+		return {"success": False, "resolved_ips": [], "message": _("Invalid domain name")}
 	try:
-		result = subprocess.run(
-			["dig", "+short", domain],
-			capture_output=True,
-			text=True,
-			timeout=5,
-		)
+		ipaddress.ip_address((expected_ip or "").strip())
+	except ValueError:
+		return {"success": False, "resolved_ips": [], "message": _("Invalid IP address")}
+	expected_ip = expected_ip.strip()
 
+	try:
+		# Arguments are passed as a list (no shell) and validated above.
+		result = subprocess.run(["dig", "+short", "--", domain], capture_output=True, text=True, timeout=5)
 		if result.returncode != 0:
+			return {"success": False, "resolved_ips": [], "message": _("DNS lookup failed")}
+
+		resolved_ips = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+		if not resolved_ips:
 			return {
 				"success": False,
 				"resolved_ips": [],
-				"message": f"dig command failed: {result.stderr.strip()}",
+				"message": _("No A/AAAA records found for {0}").format(domain),
 			}
-
-		resolved_ips = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-		if not resolved_ips:
-			return {"success": False, "resolved_ips": [], "message": f"No A/AAAA records found for {domain}"}
-
 		if expected_ip in resolved_ips:
 			return {
 				"success": True,
 				"resolved_ips": resolved_ips,
-				"message": f"{domain} resolves to {expected_ip}",
+				"message": _("{0} resolves to {1}").format(domain, expected_ip),
 			}
-
 		return {
 			"success": False,
 			"resolved_ips": resolved_ips,
-			"message": f"{domain} resolves to {resolved_ips}, not {expected_ip}",
+			"message": _("{0} resolves to {1}, not {2}").format(domain, ", ".join(resolved_ips), expected_ip),
 		}
-
 	except subprocess.TimeoutExpired:
-		frappe.log_error(f"dig command timed out for domain: {domain}")
-		return {"success": False, "resolved_ips": [], "message": "dig command timed out"}
-
+		return {"success": False, "resolved_ips": [], "message": _("DNS lookup timed out")}
+	except FileNotFoundError:
+		return {"success": False, "resolved_ips": [], "message": _("DNS lookup tool (dig) is not installed")}
 	except Exception as e:
-		frappe.log_error(f"Error occurred while checking domain {domain}: {e}")
-		return {"success": False, "resolved_ips": [], "message": f"Error: {e}"}
+		frappe.log_error(f"Error while checking domain {domain}: {e}")
+		return {"success": False, "resolved_ips": [], "message": _("DNS lookup failed")}
+
+
+# ---------------------------------------------------------------------------
+# Catalog
+# ---------------------------------------------------------------------------
+
+
+def _app_summary(doc) -> dict:
+	return {
+		"name": doc.name,
+		"app_name": doc.app_name,
+		"package": doc.scrubbed_name,
+		"category": doc.app_category,
+		"publisher": doc.publisher,
+		"logo": doc.app_logo,
+		"repo_url": doc.repo_url,
+		"git_host": doc.git_host,
+		"owner": doc.repository_owner,
+		"branch": doc.branch,
+		"ref_type": doc.ref_type,
+		"is_public": doc.is_public,
+		"is_framework": doc.is_framework,
+		"order": doc.order,
+		"validation_status": doc.validation_status,
+		"detected_version": doc.detected_version,
+		"required_apps": [a for a in (doc.required_apps or "").split("\n") if a],
+		"version_refs": [
+			{"frappe_version": r.frappe_version, "ref_type": r.ref_type, "ref": r.ref}
+			for r in doc.version_refs
+		],
+		"mine": doc.owner == frappe.session.user,
+	}
+
+
+@frappe.whitelist()
+def get_catalog(frappe_version: str | None = None) -> dict:
+	"""Versions, framework sources and apps available to the current user."""
+	_require_login()
+	versions = frappe.get_all(
+		"App Version",
+		filters={"enabled": 1},
+		fields=[
+			"name",
+			"version",
+			"major",
+			"is_default",
+			"badge_image",
+			"description",
+			"python_version",
+			"node_version",
+		],
+		order_by="major desc",
+	)
+	frappe_version = frappe_version or sources.get_default_version_name()
+	names = frappe.get_list(
+		"Apps", filters={"enabled": 1}, pluck="name", order_by="`order` asc, app_name asc"
+	)
+	frameworks, apps = [], []
+	for name in names:
+		doc = frappe.get_cached_doc("Apps", name)
+		if (
+			not doc.is_public
+			and doc.owner != frappe.session.user
+			and "System Manager" not in frappe.get_roles()
+		):
+			continue
+		refs = [r for r in doc.version_refs if r.frappe_version == frappe_version]
+		if doc.version_refs and not refs:
+			continue  # source does not offer this Frappe version
+		summary = _app_summary(doc)
+		summary["ref_type"], summary["ref"] = sources.ref_for_version(doc, frappe_version)
+		(frameworks if doc.is_framework else apps).append(summary)
+	return {
+		"versions": versions,
+		"frappe_version": frappe_version,
+		"default_framework": sources.get_default_framework_app(),
+		"categories": list(catalog.APP_CATEGORIES),
+		"frameworks": frameworks,
+		"apps": apps,
+	}
+
+
+# ---------------------------------------------------------------------------
+# Custom app sources
+# ---------------------------------------------------------------------------
+
+
+def register_app_source(
+	*,
+	app_name: str,
+	repo_url: str,
+	ref: str | None = None,
+	ref_type: str | None = None,
+	token: str | None = None,
+	username: str | None = None,
+	package: str | None = None,
+	category: str | None = None,
+	is_framework_source: bool = False,
+) -> dict:
+	"""Create (or reuse) an Apps record for any Git repository.
+
+	The repository is contacted to confirm that it contains a Frappe app and to
+	detect its package name, version, dependencies and Frappe requirement.
+	"""
+	_require_login()
+	if not frappe.has_permission("Apps", "create"):
+		frappe.throw(_("Not permitted to add app sources."), frappe.PermissionError)
+
+	app_name = (app_name or "").strip()
+	if not app_name or len(app_name) > 100:
+		frappe.throw(_("App name is required (max 100 characters)."))
+	try:
+		repo = parse_repo_url(repo_url, allow_private_hosts=sources.allow_private_hosts())
+		ref = validate_ref(ref or repo.ref_hint or "")
+		ref_type = ref_type if ref_type in (REF_BRANCH, REF_TAG) else None
+		if package:
+			package = validate_app_name(scrub_app_name(package))
+	except RepoValidationError as exc:
+		frappe.throw(_(str(exc)))
+
+	token = (token or "").strip() or None
+	doc = frappe.new_doc("Apps")
+	doc.update(
+		{
+			"app_name": app_name,
+			"repo_url": repo.url,
+			"branch": ref,
+			"ref_type": ref_type or REF_BRANCH,
+			"is_public": 0 if token else 1,
+			"pat_token": token,
+			"auth_username": (username or "").strip() or None,
+			"enabled": 1,
+			"order": 100,
+		}
+	)
+	meta = sources.inspect_app(doc, ref=ref, ref_type=ref_type, update_doc=False)
+	if not meta.is_frappe_app:
+		frappe.throw(_("The repository does not contain a Frappe application."))
+	if meta.is_framework and not is_framework_source:
+		frappe.throw(
+			_("This repository is a Frappe Framework fork. Add it as a framework source instead of an app.")
+		)
+	if package and meta.package and package != meta.package:
+		frappe.throw(_("The repository provides the package '{0}', not '{1}'.").format(meta.package, package))
+
+	existing = frappe.db.get_value(
+		"Apps", {"repo_url": repo.url, "branch": ref, "owner": frappe.session.user}, "name"
+	) or (
+		frappe.db.get_value("Apps", {"repo_url": repo.url, "branch": ref, "is_public": 1}, "name")
+		if not token
+		else None
+	)
+	if existing:
+		return {"app_reference_id": existing, "metadata": meta.as_dict(), "existing": True}
+
+	if frappe.db.exists("Apps", app_name):
+		app_name = f"{app_name} ({frappe.session.user.split('@')[0]}-{frappe.generate_hash(length=4)})"
+		doc.app_name = app_name
+
+	doc.update(
+		{
+			"scrubbed_name": meta.package,
+			"ref_type": meta.ref_type or doc.ref_type,
+			"app_category": category
+			if category in catalog.APP_CATEGORIES and category != catalog.CATEGORY_FRAMEWORK
+			else catalog.CATEGORY_CUSTOM,
+			"publisher": repo.owner,
+			"validation_status": "Valid",
+			"last_validated_at": frappe.utils.now_datetime(),
+			"detected_title": meta.title,
+			"detected_version": meta.version,
+			"resolved_commit": meta.commit,
+			"frappe_requirement": meta.frappe_spec,
+			"requires_python": meta.requires_python,
+			"required_apps": "\n".join(meta.required_apps),
+			"validation_message": "\n".join(meta.warnings)[:1000],
+		}
+	)
+	doc.insert()
+	return {"app_reference_id": doc.name, "metadata": meta.as_dict(), "existing": False}
+
+
+@frappe.whitelist(methods=["POST"])
+def register_custom_app(
+	app_name: str,
+	repo_url: str | None = None,
+	branch: str | None = None,
+	ref_type: str | None = None,
+	token: str | None = None,
+	username: str | None = None,
+	package: str | None = None,
+	is_framework_source: int = 0,
+	github_url: str | None = None,
+	personal_access_token: str | None = None,
+	**kwargs,
+) -> dict:
+	"""Register a custom app (any Git host, branch or tag, optional token)."""
+	try:
+		result = register_app_source(
+			app_name=app_name,
+			repo_url=repo_url or github_url or kwargs.get("githubUrl"),
+			ref=branch,
+			ref_type=ref_type,
+			token=token or personal_access_token,
+			username=username,
+			package=package,
+			is_framework_source=bool(int(is_framework_source or 0)),
+		)
+		return {"status": "success", **result}
+	except Exception as e:
+		frappe.db.rollback()
+		secrets = [token, personal_access_token]
+		return {"status": "error", "message": redact(str(e), [s for s in secrets if s])}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_custom_app(app_reference_id: str) -> dict:
+	"""Delete a custom app source created by the current user."""
+	_require_login()
+	try:
+		doc = frappe.get_doc("Apps", app_reference_id)
+		is_own_fork = doc.is_framework and doc.owner == frappe.session.user
+		if doc.app_category != catalog.CATEGORY_CUSTOM and not is_own_fork:
+			frappe.throw(_("Only custom app sources can be deleted here."))
+		doc.check_permission("delete")
+		if frappe.db.exists("App Install Item", {"app_name": doc.name, "parenttype": "Frappe Site"}) or (
+			frappe.db.exists("Frappe Site", {"framework_app": doc.name, "docstatus": 1})
+		):
+			frappe.throw(_("This app is installed on a site and cannot be deleted."))
+		frappe.delete_doc("Apps", doc.name)
+		return {"status": "success"}
+	except Exception as e:
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist()
+def validate_repository(
+	repo_url: str, ref: str | None = None, token: str | None = None, username: str | None = None
+) -> dict:
+	"""Check a repository before registering it: reachability, refs and metadata."""
+	_require_login()
+	if not frappe.has_permission("Apps", "create"):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	try:
+		repo = parse_repo_url(repo_url, allow_private_hosts=sources.allow_private_hosts())
+		creds = (
+			sources.Credentials(token=token.strip(), username=(username or "").strip() or None)
+			if token
+			else None
+		)
+		client = GitClient()
+		refs = client.ls_remote(repo, creds)
+		ref = validate_ref(ref or repo.ref_hint or refs.head or "")
+		meta = client.fetch_metadata(repo, ref, creds)
+		return {
+			"ok": meta.is_frappe_app,
+			"repo": {"url": repo.url, "host": repo.host, "owner": repo.owner, "name": repo.name},
+			"ref": ref,
+			"default_branch": refs.head,
+			"branches": sorted(refs.branches)[:200],
+			"tags": sort_tags(refs.tags)[:50],
+			"metadata": meta.as_dict(),
+			"message": _("Valid Frappe application")
+			if meta.is_frappe_app and not meta.is_framework
+			else (_("Frappe Framework source") if meta.is_framework else _("Not a Frappe application")),
+		}
+	except (RepoValidationError, GitOperationError) as exc:
+		return {"ok": False, "message": redact(str(exc), [token] if token else None)}
+
+
+@frappe.whitelist()
+def list_refs(app: str) -> dict:
+	"""Branches and tags of a registered app source."""
+	_require_login()
+	doc = frappe.get_doc("Apps", app)
+	doc.check_permission("read")
+	sources.assert_can_use(doc)
+	try:
+		refs = GitClient().ls_remote(sources.parse_app_repo(doc), sources.get_credentials(doc))
+	except (RepoValidationError, GitOperationError) as exc:
+		return {"ok": False, "message": redact(str(exc))}
+	return {
+		"ok": True,
+		"default_branch": refs.head,
+		"branches": sorted(refs.branches)[:200],
+		"tags": sort_tags(refs.tags)[:100],
+	}
+
+
+@frappe.whitelist()
+def check_stack(
+	frappe_version: str, framework_app: str | None = None, framework_ref: str | None = None, apps=None
+) -> dict:
+	"""Compatibility check for a framework + apps combination (no changes made)."""
+	_require_login()
+	apps = frappe.parse_json(apps) if isinstance(apps, str) else (apps or [])
+	framework_app = framework_app or sources.get_default_framework_app()
+	rows = []
+	for app in apps:
+		row = app if isinstance(app, dict) else {"app_name": app}
+		doc = frappe.get_doc("Apps", row["app_name"])
+		doc.check_permission("read")
+		sources.assert_can_use(doc)
+		rows.append({"app_name": doc.name, "ref": row.get("ref"), "ref_type": row.get("ref_type")})
+	fw = frappe.get_doc("Apps", framework_app)
+	fw.check_permission("read")
+	sources.assert_can_use(fw)
+	try:
+		return sources.check_stack(
+			frappe_version=frappe_version, framework_app=framework_app, framework_ref=framework_ref, apps=rows
+		)
+	except Exception as exc:
+		return {"ok": False, "errors": [redact(str(exc))], "warnings": []}

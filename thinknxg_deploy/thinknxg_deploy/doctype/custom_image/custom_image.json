@@ -7,79 +7,26 @@
 		"server_name",
 		"image_name",
 		"frappe_version",
+		"framework_app",
+		"framework_ref",
+		"framework_commit",
+		"framework_pin_commit",
 		"column_break_zpqr",
 		"build_status",
 		"image_tag",
 		"created_by",
 		"section_break_rgqg",
 		"apps_config",
-		"apps_json_base64",
+		"checks_section",
+		"compatibility_report",
+		"apps_json",
 		"log_section",
 		"build_duration",
-		"built_at"
+		"built_at",
+		"frappe_docker_ref",
+		"build_log"
 	],
 	"fields": [
-		{
-			"description": "e.g., \"thinknxg_deploy-v1.0.0\"",
-			"fieldname": "image_name",
-			"fieldtype": "Data",
-			"in_list_view": 1,
-			"label": "Image Name",
-			"reqd": 1
-		},
-		{
-			"default": "version-15",
-			"fieldname": "frappe_version",
-			"fieldtype": "Select",
-			"label": "Frappe Version",
-			"options": "version-15\nversion-14"
-		},
-		{
-			"fieldname": "column_break_zpqr",
-			"fieldtype": "Column Break"
-		},
-		{
-			"fieldname": "build_status",
-			"fieldtype": "Select",
-			"label": "Build Status",
-			"options": "Draft\nBuilding\nBuilt\nFailed"
-		},
-		{
-			"description": "Generated local tag",
-			"fieldname": "image_tag",
-			"fieldtype": "Data",
-			"label": "Image Tag",
-			"read_only": 1
-		},
-		{
-			"fieldname": "section_break_rgqg",
-			"fieldtype": "Section Break"
-		},
-		{
-			"description": " Child table for apps configuration",
-			"fieldname": "apps_config",
-			"fieldtype": "Table",
-			"label": "App Config",
-			"options": "App Install Item"
-		},
-		{
-			"fieldname": "log_section",
-			"fieldtype": "Section Break",
-			"label": "Log"
-		},
-		{
-			"description": "Build time in seconds",
-			"fieldname": "build_duration",
-			"fieldtype": "Int",
-			"label": "Build Duration",
-			"non_negative": 1
-		},
-		{
-			"description": "Build completion time",
-			"fieldname": "built_at",
-			"fieldtype": "Datetime",
-			"label": "Build At"
-		},
 		{
 			"fieldname": "server_name",
 			"fieldtype": "Link",
@@ -89,9 +36,68 @@
 			"reqd": 1
 		},
 		{
-			"fieldname": "apps_json_base64",
-			"fieldtype": "Small Text",
-			"label": "Apps Base64",
+			"description": "e.g. \"thinknxg-erp\"",
+			"fieldname": "image_name",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Image Name",
+			"reqd": 1
+		},
+		{
+			"default": "version-16",
+			"fieldname": "frappe_version",
+			"fieldtype": "Link",
+			"in_list_view": 1,
+			"label": "Frappe Version",
+			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
+			"options": "App Version",
+			"reqd": 1
+		},
+		{
+			"default": "Frappe",
+			"description": "Frappe upstream, thinkNXG or any other framework fork",
+			"fieldname": "framework_app",
+			"fieldtype": "Link",
+			"label": "Framework Source",
+			"link_filters": "[[\"Apps\",\"is_framework\",\"=\",1],[\"Apps\",\"enabled\",\"=\",1]]",
+			"options": "Apps",
+			"reqd": 1
+		},
+		{
+			"description": "Blank: use the framework's reference for the selected version",
+			"fieldname": "framework_ref",
+			"fieldtype": "Data",
+			"label": "Framework Branch / Tag"
+		},
+		{
+			"fieldname": "framework_commit",
+			"fieldtype": "Data",
+			"label": "Framework Commit",
+			"read_only": 1
+		},
+		{
+			"fieldname": "framework_pin_commit",
+			"fieldtype": "Check",
+			"label": "Pin Framework Commit"
+		},
+		{
+			"fieldname": "column_break_zpqr",
+			"fieldtype": "Column Break"
+		},
+		{
+			"default": "Draft",
+			"fieldname": "build_status",
+			"fieldtype": "Select",
+			"in_list_view": 1,
+			"label": "Build Status",
+			"options": "Draft\nQueued\nBuilding\nBuilt\nFailed",
+			"read_only": 1
+		},
+		{
+			"description": "Unique tag per build so previous images stay available for rollback",
+			"fieldname": "image_tag",
+			"fieldtype": "Data",
+			"label": "Image Tag",
 			"read_only": 1
 		},
 		{
@@ -99,12 +105,73 @@
 			"fieldtype": "Link",
 			"label": "Created by",
 			"options": "User"
+		},
+		{
+			"fieldname": "section_break_rgqg",
+			"fieldtype": "Section Break",
+			"label": "Apps"
+		},
+		{
+			"fieldname": "apps_config",
+			"fieldtype": "Table",
+			"label": "Apps",
+			"options": "App Install Item"
+		},
+		{
+			"collapsible": 1,
+			"fieldname": "checks_section",
+			"fieldtype": "Section Break",
+			"label": "Compatibility"
+		},
+		{
+			"fieldname": "compatibility_report",
+			"fieldtype": "Code",
+			"label": "Compatibility Report",
+			"options": "JSON",
+			"read_only": 1
+		},
+		{
+			"fieldname": "apps_json",
+			"fieldtype": "Code",
+			"label": "apps.json (credentials removed)",
+			"options": "JSON",
+			"read_only": 1
+		},
+		{
+			"collapsible": 1,
+			"fieldname": "log_section",
+			"fieldtype": "Section Break",
+			"label": "Log"
+		},
+		{
+			"fieldname": "build_duration",
+			"fieldtype": "Int",
+			"label": "Build Duration (s)",
+			"non_negative": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "built_at",
+			"fieldtype": "Datetime",
+			"label": "Built At",
+			"read_only": 1
+		},
+		{
+			"fieldname": "frappe_docker_ref",
+			"fieldtype": "Data",
+			"label": "frappe_docker Ref",
+			"read_only": 1
+		},
+		{
+			"fieldname": "build_log",
+			"fieldtype": "Long Text",
+			"label": "Build Log",
+			"read_only": 1
 		}
 	],
 	"grid_page_length": 50,
-	"index_web_pages_for_search": 1,
 	"links": [],
-	"modified": "2025-10-23 23:50:38.572587",
+	"modified": "2026-12-10 10:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Custom Image",

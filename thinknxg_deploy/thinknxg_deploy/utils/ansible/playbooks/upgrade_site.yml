@@ -1,0 +1,136 @@
+---
+# Switch a site to a new image and migrate it, with automatic rollback.
+#
+# Vars: bench_name, site_url, new_image, old_image, backup_container_path,
+#       auto_rollback, db_username, db_password (secret), plus the compose
+#       template vars (ssl_enabled, mariadb_*, redis_image, frappe_version_label).
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project_name: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    compose: "docker compose -p {{ project_name }} -f pwd.yml"
+    site: "--site {{ site_url }}"
+    auto_rollback: true
+    backup_container_path: ""
+    mariadb_args: []
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - new_image is match('^[A-Za-z0-9][A-Za-z0-9._/:@-]*$')
+          - old_image is match('^[A-Za-z0-9][A-Za-z0-9._/:@-]*$')
+          - backup_container_path == '' or backup_container_path is match('^/home/frappe/frappe-bench/sites/thinknxg-backups/[0-9]+$')
+
+    - name: Ensure the new image exists on the server
+      ansible.builtin.command: docker image inspect {{ new_image }} --format '{{ "{{" }}.Id{{ "}}" }}'
+      changed_when: false
+
+    - name: Upgrade
+      block:
+        - name: Enable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode on"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Render compose stack with the new image
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../templates/stack-compose.yml.j2"
+            dest: "{{ repo_dir }}/pwd.yml"
+            mode: "0600"
+          vars:
+            docker_image: "{{ new_image }}"
+
+        - name: Recreate containers on the new image
+          ansible.builtin.command: "{{ compose }} up -d --remove-orphans"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Run database migrations
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} migrate"
+          args:
+            chdir: "{{ repo_dir }}"
+          register: migrate_result
+
+        - name: Clear cache
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} clear-cache"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Health check
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} execute frappe.ping"
+          args:
+            chdir: "{{ repo_dir }}"
+          register: ping
+          failed_when: "'pong' not in ping.stdout"
+
+        - name: Disable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode off"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Report success
+          ansible.builtin.debug:
+            msg: "THINKNXG_UPGRADE {{ {'result': 'upgraded', 'image': new_image} | to_json }}"
+
+      rescue:
+        - name: Record failure
+          ansible.builtin.set_fact:
+            upgrade_error: "{{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('unknown error')) | string | truncate(1500) }}"
+            upgrade_failed_task: "{{ ansible_failed_task.name | default('') }}"
+
+        - name: Fail without rollback
+          ansible.builtin.fail:
+            msg: "Upgrade failed at '{{ upgrade_failed_task }}' (automatic rollback disabled): {{ upgrade_error }}"
+          when: not (auto_rollback | bool)
+
+        - name: Restore compose stack on the previous image
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../templates/stack-compose.yml.j2"
+            dest: "{{ repo_dir }}/pwd.yml"
+            mode: "0600"
+          vars:
+            docker_image: "{{ old_image }}"
+
+        - name: Recreate containers on the previous image
+          ansible.builtin.command: "{{ compose }} up -d --remove-orphans"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Restore database and files from the pre-upgrade backup
+          ansible.builtin.shell: |
+            set -euo pipefail
+            cd "{{ repo_dir }}"
+            BK="{{ backup_container_path }}"
+            DB=$({{ compose }} exec -T backend sh -c "ls -1 $BK/*-database.sql.gz | head -n1")
+            PUB=$({{ compose }} exec -T backend sh -c "ls -1 $BK/*-files.tar 2>/dev/null | grep -v private | head -n1" || true)
+            PRIV=$({{ compose }} exec -T backend sh -c "ls -1 $BK/*-private-files.tar 2>/dev/null | head -n1" || true)
+            ARGS=""
+            [ -n "$PUB" ] && ARGS="$ARGS --with-public-files $PUB"
+            [ -n "$PRIV" ] && ARGS="$ARGS --with-private-files $PRIV"
+            {{ compose }} exec -T backend bench {{ site }} restore "$DB" $ARGS \
+              --db-root-username "$DB_ROOT_USERNAME" --db-root-password "$DB_ROOT_PASSWORD" --force
+          args:
+            executable: /bin/bash
+          environment:
+            DB_ROOT_USERNAME: "{{ db_username | default('root') }}"
+            DB_ROOT_PASSWORD: "{{ db_password }}"
+          when: backup_container_path | length > 0
+          no_log: true
+
+        - name: Disable maintenance mode after rollback
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode off"
+          args:
+            chdir: "{{ repo_dir }}"
+          failed_when: false
+
+        - name: Report rollback
+          ansible.builtin.debug:
+            msg: "THINKNXG_UPGRADE {{ {'result': 'rolled_back', 'image': old_image, 'failed_task': upgrade_failed_task, 'error': upgrade_error} | to_json }}"
+
+        - name: Fail after rollback
+          ansible.builtin.fail:
+            msg: "Upgrade failed at '{{ upgrade_failed_task }}' and the site was rolled back to {{ old_image }}."

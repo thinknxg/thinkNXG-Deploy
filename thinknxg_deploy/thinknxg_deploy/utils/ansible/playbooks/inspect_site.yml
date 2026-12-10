@@ -1,0 +1,28 @@
+---
+# Report installed app versions and the build manifest of a running stack.
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
+  tasks:
+    - name: Read installed app versions
+      ansible.builtin.command: "{{ compose }} exec -T backend bench version --format json"
+      args:
+        chdir: "{{ repo_dir }}"
+      register: versions
+      changed_when: false
+      failed_when: false
+
+    - name: Read build manifest
+      ansible.builtin.command: "{{ compose }} exec -T backend cat /home/frappe/frappe-bench/thinknxg-build.json"
+      args:
+        chdir: "{{ repo_dir }}"
+      register: manifest
+      changed_when: false
+      failed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "THINKNXG_INSPECT {{ {'versions': versions.stdout | default(''), 'manifest': manifest.stdout | default('')} | to_json }}"

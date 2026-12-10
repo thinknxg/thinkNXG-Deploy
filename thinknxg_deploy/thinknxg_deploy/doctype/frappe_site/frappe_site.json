@@ -10,6 +10,8 @@
 		"bench_name",
 		"site_url",
 		"status",
+		"frappe_version",
+		"framework_app",
 		"is_custom",
 		"ssl_enabled",
 		"column_break_dkti",
@@ -23,6 +25,15 @@
 		"db_username",
 		"column_break_qyhi",
 		"db_password",
+		"maintenance_section",
+		"last_checked_for_updates",
+		"updates_available",
+		"framework_version_installed",
+		"column_break_maint",
+		"last_backup_at",
+		"last_backup_path",
+		"last_upgrade",
+		"previous_custom_image",
 		"section_break_fsva",
 		"last_deployed_at",
 		"amended_from",
@@ -30,6 +41,11 @@
 		"created_by"
 	],
 	"fields": [
+		{
+			"fieldname": "site_configuration_section",
+			"fieldtype": "Section Break",
+			"label": "Site Configuration"
+		},
 		{
 			"fieldname": "server_name",
 			"fieldtype": "Link",
@@ -39,15 +55,21 @@
 			"reqd": 1
 		},
 		{
-			"fieldname": "column_break_dkti",
-			"fieldtype": "Column Break"
+			"fieldname": "bench_name",
+			"fieldtype": "Data",
+			"label": "Bench Name",
+			"no_copy": 1,
+			"placeholder": "ERPNEXTv1",
+			"unique": 1
 		},
 		{
-			"default": "erpnext",
-			"fieldname": "install_apps",
-			"fieldtype": "Table",
-			"label": "Install Apps",
-			"options": "App Install Item"
+			"fieldname": "site_url",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"label": "Site Url",
+			"no_copy": 1,
+			"placeholder": "site.example.com",
+			"unique": 1
 		},
 		{
 			"allow_on_submit": 1,
@@ -57,20 +79,31 @@
 			"in_list_view": 1,
 			"label": "Status",
 			"no_copy": 1,
-			"options": "Not Deployed\nReady To Deploy\nDeploying\nDeployed\nFailed\nStopped",
+			"options": "Not Deployed\nBuilding\nBuild Failed\nReady To Deploy\nDeploying\nDeployed\nUpgrading\nFailed\nStopped",
 			"read_only": 1
 		},
 		{
-			"allow_on_submit": 1,
-			"fieldname": "last_deployed_at",
-			"fieldtype": "Datetime",
-			"label": "Last Deployed At",
-			"no_copy": 1,
-			"read_only": 1
+			"default": "version-16",
+			"fieldname": "frappe_version",
+			"fieldtype": "Link",
+			"in_list_view": 1,
+			"label": "Frappe Version",
+			"link_filters": "[[\"App Version\",\"enabled\",\"=\",1]]",
+			"options": "App Version"
 		},
 		{
-			"fieldname": "section_break_fsva",
-			"fieldtype": "Section Break"
+			"default": "Frappe",
+			"fieldname": "framework_app",
+			"fieldtype": "Link",
+			"label": "Framework Source",
+			"link_filters": "[[\"Apps\",\"is_framework\",\"=\",1],[\"Apps\",\"enabled\",\"=\",1]]",
+			"options": "Apps"
+		},
+		{
+			"default": "0",
+			"fieldname": "is_custom",
+			"fieldtype": "Check",
+			"label": "Is Custom"
 		},
 		{
 			"allow_on_submit": 1,
@@ -78,6 +111,33 @@
 			"fieldname": "ssl_enabled",
 			"fieldtype": "Check",
 			"label": "Enable SSL"
+		},
+		{
+			"fieldname": "column_break_dkti",
+			"fieldtype": "Column Break"
+		},
+		{
+			"default": "",
+			"depends_on": "eval:doc.is_custom=='0'",
+			"description": "Prebuilt image. Blank: the selected Frappe version's default prebuilt image",
+			"fieldname": "docker_image",
+			"fieldtype": "Data",
+			"label": "Docker Image"
+		},
+		{
+			"allow_on_submit": 1,
+			"depends_on": "eval:doc.is_custom=='1'",
+			"fieldname": "custom_image",
+			"fieldtype": "Link",
+			"label": "Custom Image",
+			"mandatory_depends_on": "eval:doc.is_custom=='1'",
+			"options": "Custom Image"
+		},
+		{
+			"default": "Administrator",
+			"fieldname": "username",
+			"fieldtype": "Data",
+			"label": "Username"
 		},
 		{
 			"allow_on_submit": 1,
@@ -92,55 +152,16 @@
 			"read_only": 1
 		},
 		{
-			"depends_on": "eval:doc.is_custom=='1'",
 			"fieldname": "section_break_hzks",
 			"fieldtype": "Section Break",
 			"label": "Apps to Install"
 		},
 		{
-			"depends_on": "eval:doc.is_custom=='1'",
-			"fieldname": "custom_image",
-			"fieldtype": "Link",
-			"label": "Custom Image",
-			"link_filters": "[[\"Custom Image\",\"build_status\",\"=\",\"Built\"]]",
-			"mandatory_depends_on": "eval:doc.is_custom=='1'",
-			"options": "Custom Image"
-		},
-		{
-			"default": "0",
-			"fieldname": "is_custom",
-			"fieldtype": "Check",
-			"label": "Is Custom"
-		},
-		{
-			"default": "frappe/erpnext:v15.76.0",
-			"depends_on": "eval:doc.is_custom=='0'",
-			"description": "Default docker image is used frappe/erpnext:v15.76.0",
-			"fieldname": "docker_image",
-			"fieldtype": "Data",
-			"label": "Docker Image",
-			"mandatory_depends_on": "eval:doc.is_custom=='0'"
-		},
-		{
-			"fieldname": "amended_from",
-			"fieldtype": "Link",
-			"label": "Amended From",
-			"no_copy": 1,
-			"options": "Frappe Site",
-			"print_hide": 1,
-			"read_only": 1,
-			"search_index": 1
-		},
-		{
-			"fieldname": "site_configuration_section",
-			"fieldtype": "Section Break",
-			"label": "Site Configuration"
-		},
-		{
-			"default": "Administrator",
-			"fieldname": "username",
-			"fieldtype": "Data",
-			"label": "Username"
+			"allow_on_submit": 1,
+			"fieldname": "install_apps",
+			"fieldtype": "Table",
+			"label": "Install Apps",
+			"options": "App Install Item"
 		},
 		{
 			"fieldname": "database_configuration_section",
@@ -163,31 +184,97 @@
 			"label": "DB Password"
 		},
 		{
-			"fieldname": "site_url",
-			"fieldtype": "Data",
-			"in_list_view": 1,
-			"label": "Site Url",
-			"no_copy": 1,
-			"placeholder": "site.example.com",
-			"unique": 1
+			"collapsible": 1,
+			"fieldname": "maintenance_section",
+			"fieldtype": "Section Break",
+			"label": "Maintenance & Upgrades"
 		},
 		{
-			"fieldname": "bench_name",
+			"allow_on_submit": 1,
+			"fieldname": "last_checked_for_updates",
+			"fieldtype": "Datetime",
+			"label": "Last Checked For Updates",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "updates_available",
+			"fieldtype": "Check",
+			"label": "Updates Available",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "framework_version_installed",
 			"fieldtype": "Data",
-			"label": "Bench Name",
+			"label": "Installed Framework Version",
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_maint",
+			"fieldtype": "Column Break"
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "last_backup_at",
+			"fieldtype": "Datetime",
+			"label": "Last Backup At",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "last_backup_path",
+			"fieldtype": "Data",
+			"label": "Last Backup Location",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "last_upgrade",
+			"fieldtype": "Link",
+			"label": "Last Upgrade",
+			"options": "Site Upgrade",
+			"read_only": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "previous_custom_image",
+			"fieldtype": "Link",
+			"label": "Previous Image",
+			"options": "Custom Image",
+			"read_only": 1
+		},
+		{
+			"fieldname": "section_break_fsva",
+			"fieldtype": "Section Break"
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "last_deployed_at",
+			"fieldtype": "Datetime",
+			"label": "Last Deployed At",
 			"no_copy": 1,
-			"placeholder": "ERPNEXTv1",
-			"unique": 1
+			"read_only": 1
+		},
+		{
+			"fieldname": "amended_from",
+			"fieldtype": "Link",
+			"label": "Amended From",
+			"no_copy": 1,
+			"options": "Frappe Site",
+			"print_hide": 1,
+			"read_only": 1,
+			"search_index": 1
+		},
+		{
+			"fieldname": "column_break_jrub",
+			"fieldtype": "Column Break"
 		},
 		{
 			"fieldname": "created_by",
 			"fieldtype": "Link",
 			"label": "Created by",
 			"options": "User"
-		},
-		{
-			"fieldname": "column_break_jrub",
-			"fieldtype": "Column Break"
 		}
 	],
 	"grid_page_length": 50,
@@ -197,9 +284,13 @@
 		{
 			"link_doctype": "Ansible Log",
 			"link_fieldname": "bench_name"
+		},
+		{
+			"link_doctype": "Site Upgrade",
+			"link_fieldname": "site"
 		}
 	],
-	"modified": "2025-11-05 23:04:45.350674",
+	"modified": "2026-12-10 10:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Frappe Site",
