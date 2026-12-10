@@ -139,7 +139,7 @@ class TestStackManifest(unittest.TestCase):
 		).stdout
 		return json.loads(out.strip().splitlines()[-1])
 
-	def test_manifest_without_pins_does_not_rebuild(self):
+	def test_manifest_without_pins_builds_assets_once(self):
 		url, commits = self.make_app("acme_app", ["1.0.0", "1.1.0"])
 		manifest = self.run_script([{"url": url, "branch": "develop"}])
 		app = manifest["apps"][0]
@@ -147,7 +147,9 @@ class TestStackManifest(unittest.TestCase):
 		self.assertEqual(app["commit"], commits[-1])
 		self.assertEqual(app["version"], "1.1.0")
 		self.assertFalse(app["pinned"])
-		self.assertFalse(self.bench_log.exists())
+		# bench init runs with --skip-assets, so assets are compiled here, once,
+		# and no requirements are reinstalled.
+		self.assertEqual(self.bench_log.read_text().splitlines(), ["build"])
 		self.assertTrue((self.bench / "thinknxg-build.json").exists())
 
 	def test_pins_to_previous_commit_and_rebuilds(self):
@@ -157,7 +159,8 @@ class TestStackManifest(unittest.TestCase):
 		self.assertEqual(app["commit"], commits[0])
 		self.assertEqual(app["version"], "1.0.0")
 		self.assertTrue(app["pinned"])
-		self.assertEqual(self.bench_log.read_text().split("\n")[:2], ["setup requirements", "build"])
+		# Only the app that moved is reinstalled, and assets compile once.
+		self.assertEqual(self.bench_log.read_text().splitlines(), ["setup requirements acme_app", "build"])
 
 	def test_framework_commit_pins_frappe(self):
 		_url, commits = self.make_app("frappe", ["16.0.0", "16.1.0"])
@@ -199,9 +202,16 @@ class TestStackManifest(unittest.TestCase):
 			check=True,
 			capture_output=True,
 			text=True,
+			env={**os.environ, "THINKNXG_SKIP_BUILD": "1"},
 		).stdout
 		app = json.loads(out.strip().splitlines()[-1])["apps"][0]
 		self.assertEqual(app["repo_url"], "ssh://git@github.com/acme/acme_app")
+
+	def test_containerfile_compiles_assets_once_with_cache(self):
+		"""bench init skips assets (stack_manifest compiles them once) and keeps download caches."""
+		text = (ANSIBLE_DIR / "files" / "Containerfile").read_text()
+		self.assertIn("--skip-assets", text)
+		self.assertIn("type=cache,id=thinknxg-build-cache,target=/home/frappe/.cache", text)
 
 	def test_containerfile_keeps_ssh_keys_out_of_layers(self):
 		text = (ANSIBLE_DIR / "files" / "Containerfile").read_text()

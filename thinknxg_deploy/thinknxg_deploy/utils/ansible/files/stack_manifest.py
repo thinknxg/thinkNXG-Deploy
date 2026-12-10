@@ -2,8 +2,9 @@
 """Runs inside the image builder after `bench init`.
 
 1. Pins apps (and optionally the framework) to an exact commit when apps.json
-   entries carry a "commit" key, then reinstalls requirements and rebuilds
-   assets so the image matches the pinned sources.
+   entries carry a "commit" key and reinstalls the requirements of the apps
+   that moved. Then compiles all assets once (the image runs
+   `bench init --skip-assets`; THINKNXG_SKIP_BUILD=1 skips this, for tests).
 2. Writes thinknxg-build.json with the repository (credentials removed),
    branch, commit and version of every app in the bench.
 
@@ -79,6 +80,7 @@ def main():
 	apps_json, bench = sys.argv[1], sys.argv[2]
 	framework_commit = sys.argv[3] if len(sys.argv) > 3 else ""
 	aliases = alias_map(sys.argv[4] if len(sys.argv) > 4 else "")
+	skip_build = os.environ.get("THINKNXG_SKIP_BUILD") == "1"
 	entries = []
 	if os.path.exists(apps_json) and os.path.getsize(apps_json):
 		with open(apps_json) as fh:
@@ -86,7 +88,7 @@ def main():
 	pins = {clean(e["url"]): e["commit"] for e in entries if e.get("commit")}
 
 	apps_dir = os.path.join(bench, "apps")
-	changed = False
+	changed = []
 	manifest = []
 	for package in sorted(os.listdir(apps_dir)):
 		app_dir = os.path.join(apps_dir, package)
@@ -96,7 +98,7 @@ def main():
 		target = framework_commit if package == "frappe" and framework_commit else pins.get(url)
 		if target and not git(app_dir, "rev-parse", "HEAD").startswith(target):
 			pin(app_dir, target)
-			changed = True
+			changed.append(package)
 		manifest.append(
 			{
 				"app": package,
@@ -109,7 +111,11 @@ def main():
 		)
 
 	if changed:
-		subprocess.run(["bench", "setup", "requirements"], cwd=bench, check=True)
+		# Only the apps whose code moved need their dependencies reinstalled.
+		subprocess.run(["bench", "setup", "requirements", *changed], cwd=bench, check=True)
+	if not skip_build:
+		# The image is built with `bench init --skip-assets`; compile once here,
+		# after pinning, so the assets match the code that ships.
 		subprocess.run(["bench", "build"], cwd=bench, check=True)
 
 	with open(os.path.join(bench, "thinknxg-build.json"), "w") as fh:

@@ -10,6 +10,8 @@
 #     branches and release tags (e.g. v16.63.2) can be built;
 #   * apps / framework can be pinned to an exact commit, and a build manifest
 #     (thinknxg-build.json) records the commit of every app;
+#   * assets are compiled once, after pinning, with download caches kept
+#     between builds;
 #   * sources on SSH remotes are fetched with per-repository deploy keys and
 #     pinned host keys from a BuildKit secret; keys never reach a layer.
 #
@@ -38,9 +40,14 @@ USER frappe
 COPY --chown=frappe:0 thinknxg/stack_manifest.py /opt/thinknxg/stack_manifest.py
 COPY --chown=frappe:0 thinknxg/ssh_setup.py /opt/thinknxg/ssh_setup.py
 
+# The cache mount keeps pip / uv / yarn downloads between builds on the same
+# server (it never ends up in the image). Assets are compiled exactly once, by
+# stack_manifest.py after any commit pinning: `bench init --skip-assets`
+# avoids a first full compile that pinning would throw away.
 RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
     --mount=type=secret,id=frappe_path,target=/opt/frappe/frappe_path,uid=1000,gid=0 \
     --mount=type=secret,id=ssh_bundle,target=/opt/frappe/ssh_bundle.json,uid=1000,gid=0 \
+    --mount=type=cache,id=thinknxg-build-cache,target=/home/frappe/.cache,uid=1000,gid=0,sharing=locked \
   : "${CACHE_BUST}" && \
   SSH_DIR="$(mktemp -d /tmp/thinknxg-ssh.XXXXXX)" && \
   trap 'rm -rf "${SSH_DIR}"' EXIT && \
@@ -55,6 +62,7 @@ RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0
     --no-procfile \
     --no-backups \
     --skip-redis-config-generation \
+    --skip-assets \
     --verbose \
     /home/frappe/frappe-bench && \
   cd /home/frappe/frappe-bench && \
