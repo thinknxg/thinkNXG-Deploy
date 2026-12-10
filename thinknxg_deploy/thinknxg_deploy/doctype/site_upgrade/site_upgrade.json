@@ -15,6 +15,7 @@
 		"take_backup",
 		"auto_rollback",
 		"allow_major_upgrade",
+		"fast_build",
 		"apps_section",
 		"apps",
 		"result_section",
@@ -176,11 +177,18 @@
 			"fieldtype": "Long Text",
 			"label": "Upgrade Log",
 			"read_only": 1
+		},
+		{
+			"default": "1",
+			"fieldname": "fast_build",
+			"fieldtype": "Check",
+			"label": "Fast Build",
+			"description": "Build on the site's current image and fetch only the upgraded apps. Used when the framework and version stay the same; otherwise, or if it cannot be used, a full build runs automatically."
 		}
 	],
 	"grid_page_length": 50,
 	"links": [],
-	"modified": "2026-12-10 10:00:00.000000",
+	"modified": "2026-12-10 21:00:00.000000",
 	"modified_by": "Administrator",
 	"module": "thinkNXG Deploy",
 	"name": "Site Upgrade",

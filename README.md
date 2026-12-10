@@ -124,7 +124,7 @@ From **My Sites** (`/sites`) or the **Maintenance** menu on a `thinkNXG Site`:
 - **Upgrade** creates a `Site Upgrade`. Choose which apps to upgrade (others stay on their deployed commit), optionally include the framework, or move an app to another branch or tag. Then:
   1. **Checking** – target refs are resolved and the full compatibility check runs. Major version changes require *Allow Major Version Change* and a backup; downgrading a major version is refused.
   2. **Backing Up** – a full backup (on by default).
-  3. **Building Image** – a new image with a new tag; the previous image stays on the server.
+  3. **Building Image** – a new image with a new tag; the previous image stays on the server. With *Fast Build* (on by default) and the framework and version unchanged, the build starts from the site's current image and fetches, installs and compiles only the upgraded or added apps, usually a few minutes instead of a full rebuild. A full build runs instead for framework or version changes, after 5 fast builds in a row (to pick up base-image updates and keep images lean), or automatically whenever a fast build cannot be used; the reason is shown in the upgrade log.
   4. **Migrating** – maintenance mode on, containers switched to the new image, `bench migrate`, cache cleared, health check, maintenance mode off.
   5. On failure, the previous image is restored and the backup is restored (*Roll back on failure*). A completed upgrade can also be rolled back manually from the `Site Upgrade` form.
 

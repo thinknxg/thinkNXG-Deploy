@@ -1,0 +1,87 @@
+# syntax=docker/dockerfile:1
+#
+# thinkNXG incremental upgrade image.
+#
+# Builds on the site's current image instead of starting from scratch: only the
+# apps being upgraded (or added) are fetched, their requirements reinstalled
+# and their assets compiled. The framework, the other apps, their compiled
+# assets and the runtime base stay exactly as deployed.
+#
+# The work happens in the frappe_docker build image (compilers, headers); the
+# result is copied onto the current image, so the runtime image never gets
+# build tools. Secrets are handled as in ./Containerfile.
+#
+# A full build (./Containerfile) is still used for framework upgrades, version
+# changes, after a number of incremental builds in a row, and whenever this
+# build reports it cannot be used (THINKNXG_INCREMENTAL_UNSUPPORTED).
+
+ARG BASE_IMAGE_PREFIX=frappe
+ARG BASE_IMAGE_TAG=version-16
+ARG PREVIOUS_IMAGE
+
+FROM ${PREVIOUS_IMAGE} AS previous
+
+FROM ${BASE_IMAGE_PREFIX}/build:${BASE_IMAGE_TAG} AS builder
+
+ARG CHANGED_APPS=""
+ARG CACHE_BUST=""
+ARG NEED_SSH=0
+
+USER root
+RUN if [ "${NEED_SSH}" = "1" ] && ! command -v ssh >/dev/null; then \
+      apt-get update && \
+      DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y openssh-client && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
+USER frappe
+
+COPY --from=previous --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
+COPY --chown=frappe:0 thinknxg/stack_manifest.py /opt/thinknxg/stack_manifest.py
+COPY --chown=frappe:0 thinknxg/incremental_update.py /opt/thinknxg/incremental_update.py
+COPY --chown=frappe:0 thinknxg/ssh_setup.py /opt/thinknxg/ssh_setup.py
+
+WORKDIR /home/frappe/frappe-bench
+
+RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
+    --mount=type=secret,id=ssh_bundle,target=/opt/frappe/ssh_bundle.json,uid=1000,gid=0 \
+    --mount=type=cache,id=thinknxg-build-cache,target=/home/frappe/.cache,uid=1000,gid=0,sharing=locked \
+  : "${CACHE_BUST}" && \
+  SSH_DIR="$(mktemp -d /tmp/thinknxg-ssh.XXXXXX)" && \
+  trap 'rm -rf "${SSH_DIR}"' EXIT && \
+  SSH_CONFIG="$(python3 /opt/thinknxg/ssh_setup.py /opt/frappe/ssh_bundle.json "${SSH_DIR}")" && \
+  if [ -n "${SSH_CONFIG}" ]; then export GIT_SSH_COMMAND="ssh -F ${SSH_CONFIG}"; fi && \
+  python3 /opt/thinknxg/incremental_update.py /opt/frappe/apps.json /home/frappe/frappe-bench "${CHANGED_APPS}" /opt/frappe/ssh_bundle.json && \
+  rm -rf "${SSH_DIR}" && \
+  while read -r app; do \
+    [ -n "${app}" ] || continue; \
+    rm -rf "apps/${app}/.git" && chmod -R g=u "apps/${app}"; \
+  done < thinknxg-delta-apps.txt
+
+FROM previous AS backend
+
+USER frappe
+WORKDIR /home/frappe/frappe-bench
+
+# Replace (not merge) each changed app so files deleted upstream are gone too.
+# Only the Python environment files that changed are copied (and removed ones
+# deleted), which keeps the new layer small.
+RUN --mount=type=bind,from=builder,source=/home/frappe/frappe-bench,target=/tmp/thinknxg-new \
+  set -e; \
+  NEW=/tmp/thinknxg-new; \
+  while read -r app; do \
+    [ -n "${app}" ] || continue; \
+    rm -rf "apps/${app}"; \
+    cp -a "${NEW}/apps/${app}" "apps/${app}"; \
+  done < "${NEW}/thinknxg-delta-apps.txt"; \
+  while read -r path; do \
+    case "${path}" in env/*) rm -rf "${path}" ;; esac; \
+  done < "${NEW}/thinknxg-env-removed.txt"; \
+  cp -a "${NEW}/.thinknxg-env-delta/." .; \
+  rm -rf assets && cp -a "${NEW}/sites/assets" assets; \
+  cp "${NEW}/sites/apps.txt" sites/apps.txt; \
+  cp "${NEW}/thinknxg-build.json" thinknxg-build.json; \
+  cp "${NEW}/thinknxg-delta.json" thinknxg-delta.json
+
+
+# Build id, mode, base image and depth labels are set by the playbook.

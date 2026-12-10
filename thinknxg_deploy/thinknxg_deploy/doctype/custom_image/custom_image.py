@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from thinknxg_deploy.stack import incremental
 from thinknxg_deploy.stack.gitrepo import RepoValidationError, validate_ref
 from thinknxg_deploy.stack.redact import redact
 from thinknxg_deploy.stack.sshbuild import SSHBundle
@@ -208,11 +209,33 @@ class CustomImage(Document):
 			secrets,
 		)
 
+	def _changed_packages(self) -> list[str]:
+		"""Packages an incremental build fetches again: every app that is not
+		kept at its deployed commit (upgraded or newly added)."""
+		packages = []
+		for row in self.apps_config:
+			if row.app_name and not (row.pin_commit and row.resolved_commit):
+				package = row.app_package or frappe.db.get_value("Apps", row.app_name, "scrubbed_name")
+				if package:
+					packages.append(package)
+		return packages
+
+	def _run_build(self, extra_vars: dict, secrets: list[str]) -> dict:
+		return run_playbook(
+			server_name=self.server_name,
+			playbook_path="build_custom_image.yml",
+			extra_vars=extra_vars,
+			secrets=secrets,
+			timeout=60 * 60,
+		)
+
 	def build_custom_image(self):
 		started = frappe.utils.now_datetime()
 		try:
 			self.build_status = "Building"
 			self.build_log = ""
+			self.incremental_note = ""
+			self.build_mode = "Incremental" if self.previous_image else "Full"
 			report = self.run_compatibility_check()
 			if not report["ok"]:
 				raise frappe.ValidationError(
@@ -224,13 +247,25 @@ class CustomImage(Document):
 			frappe.db.commit()
 
 			extra_vars, secrets = self.get_build_vars()
-			result = run_playbook(
-				server_name=self.server_name,
-				playbook_path="build_custom_image.yml",
-				extra_vars=extra_vars,
-				secrets=secrets,
-				timeout=60 * 60,
-			)
+			result = None
+			if self.build_mode == "Incremental":
+				changed = self._changed_packages()
+				result = self._run_build(
+					{**extra_vars, "previous_image": self.previous_image, "changed_apps": ",".join(changed)},
+					secrets,
+				)
+				if result.get("status") != "success":
+					# Never fatal: fall back to the full build, which is always correct.
+					reason = incremental.failure_reason(redact(failure_message(result), secrets))
+					self.build_mode = "Full"
+					self.incremental_note = _(
+						"Incremental build not used: {0}. A full build was run."
+					).format(reason)
+					self.db_set({"build_mode": "Full", "incremental_note": self.incremental_note})
+					frappe.db.commit()
+					result = None
+			if result is None:
+				result = self._run_build(extra_vars, secrets)
 			if result.get("status") != "success":
 				raise Exception(redact(failure_message(result), secrets))
 

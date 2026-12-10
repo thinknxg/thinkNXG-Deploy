@@ -14,6 +14,12 @@
 #   frappe_commit        pin the framework to this commit
 #   ssh_bundle           SECRET - deploy keys and pinned host keys for SSH sources
 #   need_ssh             true when any source uses SSH (adds openssh-client to the builder)
+#   previous_image       incremental upgrade: build on top of this (the site's current) image
+#   changed_apps         incremental upgrade: comma separated packages to fetch again
+#   max_incremental_depth  incremental builds allowed in a row before a full build (default 5)
+#
+# An incremental build that cannot be used fails with THINKNXG_INCREMENTAL_UNSUPPORTED
+# in its message; the controller then runs a full build.
 - hosts: all
   become: true
   gather_facts: false
@@ -28,6 +34,10 @@
     frappe_commit: ""
     frappe_docker_repo: "https://github.com/frappe/frappe_docker"
     cleanup_build_dir: true
+    previous_image: ""
+    changed_apps: ""
+    max_incremental_depth: 5
+    incremental: "{{ previous_image | length > 0 }}"
 
   tasks:
     - name: Validate build parameters
@@ -41,6 +51,8 @@
           - frappe_docker_repo is match('^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]+$')
           - frappe_commit == '' or frappe_commit is match('^[0-9a-f]{7,64}$')
           - frappe_path | length > 0
+          - previous_image == '' or previous_image is match('^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+$')
+          - changed_apps is match('^[a-z0-9_,]*$')
         fail_msg: "Invalid build parameters."
       no_log: true
 
@@ -54,6 +66,40 @@
       register: buildx_check
       changed_when: false
       failed_when: buildx_check.rc != 0
+
+    - name: Read the current image (incremental upgrade)
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - --format
+          - '{{ "{{" }} index .Config.Labels "io.thinknxg.incremental-depth" {{ "}}" }}'
+          - "{{ previous_image }}"
+      register: previous_image_info
+      changed_when: false
+      failed_when: false
+      when: incremental | bool
+
+    - name: Decide whether the incremental build can be used
+      ansible.builtin.fail:
+        msg: >-
+          THINKNXG_INCREMENTAL_UNSUPPORTED
+          {{ 'the current image ' ~ previous_image ~ ' is not on this server'
+             if previous_image_info.rc != 0 else
+             'the current image already has ' ~ previous_depth ~ ' incremental layers' }}
+      vars:
+        previous_depth: "{{ (previous_image_info.stdout | default('') | trim | regex_replace('[^0-9]', '')) or '0' }}"
+      when:
+        - incremental | bool
+        - previous_image_info.rc != 0 or (previous_depth | int) >= (max_incremental_depth | int)
+
+    - name: Set image labels
+      ansible.builtin.set_fact:
+        build_mode: "{{ 'incremental' if incremental | bool else 'full' }}"
+        incremental_depth: >-
+          {{ (((previous_image_info.stdout | default('') | trim | regex_replace('[^0-9]', '')) or '0') | int + 1)
+             if incremental | bool else 0 }}
 
     - name: Create build directories
       ansible.builtin.file:
@@ -89,7 +135,9 @@
             mode: "0644"
           loop:
             - Containerfile
+            - Containerfile.incremental
             - stack_manifest.py
+            - incremental_update.py
             - ssh_setup.py
 
         - name: Write build secrets (restricted permissions)
@@ -114,6 +162,7 @@
               echo "Image: {{ image_name }}"
               echo "Framework ref: {{ frappe_branch }} {{ frappe_commit }}"
               echo "Base images: {{ base_image_prefix }}/{build,base}:{{ base_image_tag }}"
+              echo "Mode: {{ build_mode }}{{ (' on ' ~ previous_image ~ ' (apps: ' ~ (changed_apps or 'new only') ~ ')') if incremental | bool else '' }}"
             } >> "{{ build_log_path }}"
             DOCKER_BUILDKIT=1 docker buildx build --load \
               --secret id=apps_json,src="{{ secrets_dir }}/apps.json" \
@@ -125,9 +174,16 @@
               --build-arg FRAPPE_BRANCH="{{ frappe_branch }}" \
               --build-arg FRAPPE_COMMIT="{{ frappe_commit }}" \
               --build-arg CACHE_BUST="{{ build_id }}" \
+            {% if incremental | bool %}
+              --build-arg PREVIOUS_IMAGE="{{ previous_image }}" \
+              --build-arg CHANGED_APPS="{{ changed_apps }}" \
+              --label "io.thinknxg.built-on={{ previous_image }}" \
+            {% endif %}
               --label "io.thinknxg.build-id={{ build_id }}" \
+              --label "io.thinknxg.build-mode={{ build_mode }}" \
+              --label "io.thinknxg.incremental-depth={{ incremental_depth | trim }}" \
               --tag "{{ image_name }}" \
-              --file thinknxg/Containerfile . 2>&1 \
+              --file "thinknxg/{{ 'Containerfile.incremental' if incremental | bool else 'Containerfile' }}" . 2>&1 \
               | sed -E -e 's#(https?://)[^/@[:space:]]+@#\1********@#g' \
                        -e '/BEGIN [A-Z ]*PRIVATE KEY/,/END [A-Z ]*PRIVATE KEY/c\\********' >> "{{ build_log_path }}"
           args:
@@ -155,7 +211,9 @@
 
         - name: Fail build
           ansible.builtin.fail:
-            msg: "Image build failed. Last log lines: {{ build_log_tail.stdout_lines | default([]) | join(' | ') }}"
+            msg: >-
+              {{ 'THINKNXG_INCREMENTAL_UNSUPPORTED ' if (incremental | bool) else '' }}Image build failed.
+              Last log lines: {{ build_log_tail.stdout_lines | default([]) | join(' | ') }}
 
       always:
         - name: Remove build secrets and context

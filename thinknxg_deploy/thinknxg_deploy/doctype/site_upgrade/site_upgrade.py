@@ -139,7 +139,21 @@ class SiteUpgrade(Document):
 			frappe.throw(_("The deployed framework commit is unknown; include the framework in the upgrade."))
 		for row in self._target_rows(site):
 			image.append("apps_config", row)
+		if self._can_build_incrementally(site, old):
+			image.previous_image = old.image_tag
 		return image
+
+	def _can_build_incrementally(self, site, old) -> bool:
+		"""An incremental build reuses the current image's framework, Python
+		environment and runtime base, so it is only offered when those stay."""
+		return bool(
+			self.fast_build
+			and not self.include_framework
+			and self.frappe_version == site.frappe_version
+			and old.build_status == "Built"
+			and old.image_tag
+			and old.server_name == site.server_name
+		)
 
 	@frappe.whitelist()
 	def run_checks(self) -> dict:
@@ -217,10 +231,17 @@ class SiteUpgrade(Document):
 				self.db_set("backup_path", backup.get("host_path"))
 				self._log(_("Backup stored at {0}").format(backup.get("host_path")))
 
-			self._log(_("Building image"), "Building Image")
+			if image.previous_image:
+				self._log(
+					_("Building image (fast build on {0})").format(image.previous_image), "Building Image"
+				)
+			else:
+				self._log(_("Building image (full build)"), "Building Image")
 			image.reload()
 			image.build_custom_image()
 			image.reload()
+			if image.incremental_note:
+				self._log(image.incremental_note)
 			self.db_set("to_image", image.image_tag)
 
 			self._log(_("Switching to {0} and migrating").format(image.image_tag), "Migrating")
