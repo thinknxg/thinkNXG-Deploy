@@ -374,3 +374,42 @@ class SitePasswordMoveTests(unittest.TestCase):
 		self.assertIn(("thinkNXG Site", "BENCH-0032", "admin_password", "old-admin"), rows)
 		self.assertIn(("thinkNXG Site", "BENCH-0040", "db_password", "kept"), rows)
 		self.assertNotIn(("thinkNXG Site", "BENCH-0040", "db_password", "stale"), rows)
+
+
+class CatalogOrderQueryTests(unittest.TestCase):
+	"""Frappe replaces pypika's Selectable.field() with a PseudoColumn named
+	"field" (frappe/query_builder/__init__.py), so code must never call
+	table.field(...). Reproduce that override and build the real query."""
+
+	def test_order_column_query_works_with_frappes_override(self):
+		import pypika
+		from pypika import MySQLQuery, Table
+		from pypika.terms import Field, PseudoColumn
+		from pypika.utils import ignore_copy
+
+		selectable = pypika.queries.Selectable
+		saved = {name: selectable.__dict__[name] for name in ("field", "__getattr__", "__getitem__")}
+		# The same three overrides as frappe/query_builder/__init__.py (v15 and v16).
+		selectable.__getattr__ = ignore_copy(lambda table, x: Field(x, table=table))
+		selectable.__getitem__ = ignore_copy(lambda table, x: Field(x, table=table))
+		selectable.field = PseudoColumn("field")
+		try:
+			with self.assertRaises(TypeError):
+				Table("tabApps").field("order")  # what crashed /self-host
+			apps = Table("tabApps")
+			sql = (
+				MySQLQuery.from_(apps).select(apps.name, Field("order", table=apps), apps.app_name).get_sql()
+			)
+		finally:
+			for name, value in saved.items():
+				setattr(selectable, name, value)
+		self.assertEqual(sql, "SELECT `name`,`order`,`app_name` FROM `tabApps`")
+
+	def test_no_table_field_calls_in_app_code(self):
+		app_dir = Path(__file__).resolve().parents[1]
+		offenders = [
+			str(path.relative_to(app_dir))
+			for path in app_dir.rglob("*.py")
+			if "tests" not in path.parts and ".field(" in path.read_text()
+		]
+		self.assertEqual(offenders, [])

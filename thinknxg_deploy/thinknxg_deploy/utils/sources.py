@@ -63,10 +63,14 @@ def sort_by_catalog_order(names_or_rows: list, name_key: str = "name", label_key
 	``order`` is a reserved SQL word. Frappe v16's query builder rejects it
 	backtick-quoted in ``order_by`` and v15 needs it quoted, so the column is
 	read through ``frappe.qb`` (which quotes identifiers itself) and the sort
-	happens here.
+	happens here. The column is built with pypika's ``Field``: Frappe replaces pypika's
+	"field" method with a plain column of that name, so calling it fails on a
+	real bench.
 	"""
+	from pypika.terms import Field
+
 	apps = frappe.qb.DocType("Apps")
-	rows = frappe.qb.from_(apps).select(apps.name, apps.field("order"), apps.app_name).run()
+	rows = frappe.qb.from_(apps).select(apps.name, Field("order", table=apps), apps.app_name).run()
 	rank = {name: (order or 0, (label or "").lower()) for name, order, label in rows}
 
 	def key(entry):
