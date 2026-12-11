@@ -413,3 +413,19 @@ class CatalogOrderQueryTests(unittest.TestCase):
 			if "tests" not in path.parts and ".field(" in path.read_text()
 		]
 		self.assertEqual(offenders, [])
+
+
+class LogoutLinkTests(unittest.TestCase):
+	"""Frappe v16 accepts web_logout only as POST; a plain link must use /logout."""
+
+	def test_no_get_logout_links(self):
+		app_dir = Path(__file__).resolve().parents[1]
+		offenders = [
+			str(path.relative_to(app_dir))
+			for pattern in ("*.html", "*.js", "*.py")
+			for path in app_dir.rglob(pattern)
+			if "tests" not in path.parts
+			and "node_modules" not in path.parts
+			and "cmd=web_logout" in path.read_text()
+		]
+		self.assertEqual(offenders, [])
