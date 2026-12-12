@@ -29,6 +29,7 @@ Supported ecosystem: **thinkNXG, thinkNXG ERP, thinkNXG and Custom Apps.**
 | `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
 | `thinkNXG Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
 | `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
+| `Imported Site` | A site found on a server that thinkNXG Deploy did not deploy, with its bench and apps. Listed for reference only. |
 
 The catalog seeded on install contains thinkNXG (`thinkNXG/thinkNXG`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and thinkNXG ERP (`thinkNXG/thinkNXG ERP`). Seeding never overwrites records you have changed.
 
@@ -114,6 +115,17 @@ How keys are handled:
 - Private key blocks are masked in build logs, error messages and API responses.
 
 The controller (the machine running this app) needs `openssh-client` (`ssh`, `ssh-keyscan`) for SSH sources.
+
+## Importing existing sites
+
+Servers that already run thinkNXG / Frappe benches can be added like any other server. On the `Server` form, **Import Existing Sites** scans the server over SSH (read only) and lists every bench it finds:
+
+- **Docker** – one bench per Compose project (or stand-alone container), read from the running backend container. Stopped projects are listed as stopped.
+- **Installed directly** (`bench init`) – benches under `/home`, `/opt`, `/srv`, `/root`, `/var/www` and `/usr/local`.
+
+For each site it shows the apps installed on it (when the site's database is reachable) and, for every app on the bench, its version, branch, commit and repository; apps are linked to catalog entries when the repository or package matches. Credentials in repository URLs are removed, and no passwords or `site_config.json` values are read. Sites already deployed by thinkNXG Deploy are shown but cannot be imported again.
+
+Pick the sites to import; each becomes an `Imported Site`. **Scan Again** (on the server dialog or any imported site) refreshes all imported sites of that server, and marks sites that are gone as *Not Found*. Imported sites are listed for reference only: thinkNXG Deploy does not back up, upgrade, restart or remove them. The server needs `python3`, and Docker scans need the SSH user to be able to run `docker` (the scan runs with `become`).
 
 ## Updates, backups and upgrades
 

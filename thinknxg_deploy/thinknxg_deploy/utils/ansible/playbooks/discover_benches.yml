@@ -1,0 +1,30 @@
+---
+# Find thinkNXG / Frappe benches on a server (installed directly or running in
+# Docker) and report their sites and apps. Read only.
+#
+# Prints: THINKNXG_DISCOVERY {"benches": [...]}
+- hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Check python3 on the server
+      ansible.builtin.raw: command -v python3
+      register: python_check
+      changed_when: false
+      failed_when: false
+
+    - name: Stop when python3 is missing
+      ansible.builtin.fail:
+        msg: "python3 is not installed on this server; install it (for example: apt install python3) and scan again."
+      when: python_check.rc != 0
+
+    - name: Find benches, sites and apps
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../files/discover_benches.py"
+        executable: python3
+      register: discovery
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ discovery.stdout_lines | select('match', '^THINKNXG_DISCOVERY ') | list | last | default('THINKNXG_DISCOVERY {\"benches\": []}') }}"

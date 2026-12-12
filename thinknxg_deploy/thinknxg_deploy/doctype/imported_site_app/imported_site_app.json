@@ -1,0 +1,84 @@
+{
+	"actions": [],
+	"creation": "2026-12-12 16:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"app",
+		"catalog_app",
+		"installed_on_site",
+		"version",
+		"branch",
+		"commit",
+		"repo_url"
+	],
+	"fields": [
+		{
+			"fieldname": "app",
+			"fieldtype": "Data",
+			"label": "App",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 2
+		},
+		{
+			"fieldname": "catalog_app",
+			"fieldtype": "Link",
+			"label": "Catalog App",
+			"options": "Apps",
+			"read_only": 1,
+			"in_list_view": 1,
+			"columns": 2
+		},
+		{
+			"fieldname": "installed_on_site",
+			"fieldtype": "Check",
+			"label": "Installed on Site",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 1
+		},
+		{
+			"fieldname": "version",
+			"fieldtype": "Data",
+			"label": "Version",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 1
+		},
+		{
+			"fieldname": "branch",
+			"fieldtype": "Data",
+			"label": "Branch",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 2
+		},
+		{
+			"fieldname": "commit",
+			"fieldtype": "Data",
+			"label": "Commit",
+			"read_only": 1
+		},
+		{
+			"fieldname": "repo_url",
+			"fieldtype": "Data",
+			"label": "Repository",
+			"in_list_view": 1,
+			"read_only": 1,
+			"columns": 2
+		}
+	],
+	"links": [],
+	"modified": "2026-12-12 16:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Imported Site App",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"istable": 1,
+	"editable_grid": 0
+}

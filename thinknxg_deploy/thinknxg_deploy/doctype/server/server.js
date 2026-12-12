@@ -69,11 +69,23 @@ frappe.ui.form.on('Server', {
 					})
 					.addClass('btn-primary');
 			}
+
+			if (
+				['Verified', 'Prepared', 'Not Prepared'].includes(frm.doc.verify_status)
+			) {
+				frm.add_custom_button(__('Import Existing Sites'), () =>
+					show_site_import_dialog(frm),
+				);
+			}
+			frm.add_custom_button(__('Imported Sites'), () =>
+				frappe.set_route('List', 'Imported Site', { server: frm.doc.name }),
+			);
 		}
 
 		// Render public key HTML & copy handler
 		frappe.call({
-			method: 'thinknxg_deploy.thinknxg_deploy.doctype.server.server.get_public_key_html',
+			method:
+				'thinknxg_deploy.thinknxg_deploy.doctype.server.server.get_public_key_html',
 			callback: (r) => {
 				if (r?.message && frm.fields_dict.public_key) {
 					frm.fields_dict.public_key.$wrapper.html(r.message);
@@ -222,7 +234,8 @@ function show_preparation_dialog(frm) {
 
 			// Call the unified prepare_server API
 			frappe.call({
-				method: 'thinknxg_deploy.thinknxg_deploy.doctype.server.server.prepare_server',
+				method:
+					'thinknxg_deploy.thinknxg_deploy.doctype.server.server.prepare_server',
 				args: {
 					server_name: frm.doc.name,
 					include_traefik: values.include_traefik ? 1 : 0,
@@ -278,4 +291,153 @@ function show_preparation_dialog(frm) {
 	});
 
 	d.show();
+}
+
+const SCAN_METHOD = 'thinknxg_deploy.thinknxg_deploy.doctype.server.server';
+
+// Scan the server for benches thinkNXG Deploy did not deploy and import their sites.
+function show_site_import_dialog(frm) {
+	const d = new frappe.ui.Dialog({
+		title: __('Import Existing Sites from {0}', [frm.doc.name]),
+		size: 'extra-large',
+		fields: [{ fieldname: 'body', fieldtype: 'HTML' }],
+		primary_action_label: __('Import Selected'),
+		primary_action() {
+			const ids = d.$wrapper
+				.find('input.site-pick:checked')
+				.map((_i, el) => el.value)
+				.get();
+			if (!ids.length) {
+				frappe.msgprint(__('Select at least one site.'));
+				return;
+			}
+			frappe.call({
+				method: `${SCAN_METHOD}.import_sites`,
+				args: { server_name: frm.doc.name, ids },
+				freeze: true,
+				freeze_message: __('Importing sites...'),
+				callback: (r) => {
+					d.hide();
+					frappe.show_alert({
+						message: __('{0} site(s) imported', [(r.message || []).length]),
+						indicator: 'green',
+					});
+					frappe.set_route('List', 'Imported Site', { server: frm.doc.name });
+				},
+			});
+		},
+		secondary_action_label: __('Scan Again'),
+		secondary_action() {
+			start_scan();
+		},
+	});
+	const body = d.fields_dict.body.$wrapper;
+	let timer = null;
+	d.onhide = () => clearTimeout(timer);
+
+	const esc = frappe.utils.escape_html;
+	const status = (text, indicator = 'blue') =>
+		body.html(`<div class="text-muted" style="padding: 24px 0;">
+			<span class="indicator ${indicator}">${text}</span></div>`);
+
+	function render(rows) {
+		if (!rows.length) {
+			status(__('No benches were found on this server.'), 'orange');
+			return;
+		}
+		const lines = rows.map((r) => {
+			const where =
+				r.deployment === 'Docker'
+					? `${esc(r.compose_project || r.container)}<br><small class="text-muted">${esc(r.docker_image)}</small>`
+					: `${esc(r.bench_path)}`;
+			let pick = `<input type="checkbox" class="site-pick" value="${esc(r.id)}">`;
+			let note = '';
+			if (!r.id) {
+				pick = '';
+				note = r.error ? esc(r.error) : __('No sites on this bench');
+			} else if (r.managed_by) {
+				pick = '';
+				note = __('Managed by thinkNXG Deploy ({0})', [esc(r.managed_by)]);
+			} else if (r.imported_as) {
+				note = __('Imported as {0}; importing again refreshes it', [
+					esc(r.imported_as),
+				]);
+			} else if (r.site_apps === null) {
+				note = __('Site database not reachable: bench apps only');
+			}
+			const running =
+				r.running === true
+					? `<span class="indicator green">${__('Running')}</span>`
+					: r.running === false
+						? `<span class="indicator red">${__('Stopped')}</span>`
+						: '';
+			const apps =
+				r.site_apps === null
+					? `${r.bench_apps} ${__('on bench')}`
+					: r.site_apps;
+			return `<tr>
+				<td>${pick}</td>
+				<td><b>${esc(r.site || '-')}</b></td>
+				<td>${esc(r.deployment)} ${running}</td>
+				<td>${where}</td>
+				<td>${esc(r.framework_version || '')}</td>
+				<td>${apps}</td>
+				<td class="text-muted small">${note}</td>
+			</tr>`;
+		});
+		body.html(`
+			<p class="text-muted small">${__(
+				'Imported sites are listed for reference: their apps, versions and repositories. thinkNXG Deploy does not back up, upgrade, restart or remove them.',
+			)}</p>
+			<table class="table table-bordered table-sm">
+				<thead><tr>
+					<th><input type="checkbox" class="site-pick-all"></th>
+					<th>${__('Site')}</th><th>${__('Deployment')}</th><th>${__('Bench / Project')}</th>
+					<th>${__('Framework')}</th><th>${__('Apps')}</th><th>${__('Note')}</th>
+				</tr></thead>
+				<tbody>${lines.join('')}</tbody>
+			</table>`);
+		body.find('.site-pick-all').on('change', function () {
+			body.find('input.site-pick').prop('checked', this.checked);
+		});
+	}
+
+	function poll() {
+		frappe.call({
+			method: `${SCAN_METHOD}.get_site_scan`,
+			args: { server_name: frm.doc.name },
+			callback: (r) => {
+				const state = r.message || {};
+				if (state.status === 'Scanning') {
+					timer = setTimeout(poll, 3000);
+				} else if (state.status === 'Done') {
+					render(state.rows || []);
+				} else if (state.status === 'Failed') {
+					status(esc(state.error || __('Scan failed')), 'red');
+				} else {
+					start_scan();
+				}
+			},
+		});
+	}
+
+	function start_scan() {
+		clearTimeout(timer);
+		status(
+			__(
+				'Scanning the server for benches and sites. This can take a few minutes...',
+			),
+		);
+		frappe.call({
+			method: `${SCAN_METHOD}.start_site_scan`,
+			args: { server_name: frm.doc.name },
+			callback: () => {
+				timer = setTimeout(poll, 3000);
+			},
+		});
+	}
+
+	d.show();
+	status(__('Loading...'));
+	poll();
 }

@@ -5,6 +5,7 @@ import os
 import subprocess
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 from thinknxg_deploy.utils.ansible_runner import run_playbook
@@ -272,3 +273,199 @@ def get_public_key_html() -> str:
         </div>
     """
 	return html
+
+
+# ----------------------------------------------------------------------
+# Import existing sites (benches thinkNXG Deploy did not deploy)
+# ----------------------------------------------------------------------
+
+SCAN_CACHE_TTL = 60 * 60 * 6
+
+
+def _scan_cache_key(server_name: str) -> str:
+	return f"thinknxg_deploy:site_scan:{server_name}"
+
+
+def _managed_benches(server_name: str) -> dict[str, str]:
+	from thinknxg_deploy.stack.site_import import compose_project_name
+
+	managed = {}
+	for row in frappe.get_all(
+		"thinkNXG Site", filters={"server_name": server_name}, fields=["name", "bench_name"]
+	):
+		for candidate in {row.name, row.bench_name}:
+			if candidate:
+				managed[compose_project_name(candidate)] = row.name
+	return managed
+
+
+def _imported(server_name: str) -> dict[str, str]:
+	prefix = f"{server_name}::"
+	return {
+		row.scan_key[len(prefix) :]: row.name
+		for row in frappe.get_all(
+			"Imported Site", filters={"server": server_name}, fields=["name", "scan_key"]
+		)
+		if row.scan_key and row.scan_key.startswith(prefix)
+	}
+
+
+@frappe.whitelist()
+def start_site_scan(server_name: str) -> dict:
+	"""Scan a server for existing benches and sites in the background.
+
+	Every Imported Site of the server is refreshed when the scan finishes.
+	"""
+	server = frappe.get_doc("Server", server_name)
+	server.check_permission("write")
+	frappe.cache.set_value(
+		_scan_cache_key(server_name),
+		{"status": "Scanning", "started_at": str(frappe.utils.now_datetime())},
+		expires_in_sec=SCAN_CACHE_TTL,
+	)
+	frappe.enqueue(
+		"thinknxg_deploy.thinknxg_deploy.doctype.server.server.run_site_scan",
+		queue="long",
+		timeout=60 * 30,
+		server_name=server_name,
+		job_id=f"thinknxg_site_scan::{server_name}",
+		deduplicate=True,
+	)
+	return {"status": "Scanning"}
+
+
+def run_site_scan(server_name: str, **_ignored):
+	from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message
+
+	key = _scan_cache_key(server_name)
+	try:
+		result = run_playbook(
+			server_name=server_name, playbook_path="discover_benches.yml", extra_vars={}, timeout=60 * 25
+		)
+		if result.get("status") != "success":
+			raise Exception(failure_message(result))
+		payload = (extract_marker(result, "THINKNXG_DISCOVERY") or [None])[-1]
+		if not isinstance(payload, dict):
+			raise Exception(_("The scan returned no result."))
+		state = {
+			"status": "Done",
+			"scanned_at": str(frappe.utils.now_datetime()),
+			"scan": payload,
+		}
+		frappe.cache.set_value(key, state, expires_in_sec=SCAN_CACHE_TTL)
+		for name in frappe.get_all("Imported Site", filters={"server": server_name}, pluck="name"):
+			_update_imported_site(frappe.get_doc("Imported Site", name), payload)
+		frappe.db.commit()
+	except Exception as exc:
+		frappe.cache.set_value(
+			key, {"status": "Failed", "error": str(exc)[:2000]}, expires_in_sec=SCAN_CACHE_TTL
+		)
+		frappe.log_error(title=f"Site scan failed: {server_name}")
+
+
+@frappe.whitelist()
+def get_site_scan(server_name: str) -> dict:
+	"""State of the last scan, with one row per site found."""
+	from thinknxg_deploy.stack.site_import import candidates
+
+	frappe.get_doc("Server", server_name).check_permission("read")
+	state = frappe.cache.get_value(_scan_cache_key(server_name), use_local_cache=False) or {
+		"status": "Not Scanned"
+	}
+	if state.get("status") != "Done":
+		return state
+	return {
+		"status": "Done",
+		"scanned_at": state.get("scanned_at"),
+		"rows": candidates(state["scan"], _managed_benches(server_name), _imported(server_name)),
+	}
+
+
+@frappe.whitelist()
+def import_sites(server_name: str, ids: list | str) -> list[str]:
+	"""Create (or refresh) Imported Site records for the chosen scan rows."""
+	from thinknxg_deploy.stack.site_import import site_record
+
+	frappe.get_doc("Server", server_name).check_permission("write")
+	frappe.has_permission("Imported Site", "create", throw=True)
+	if isinstance(ids, str):
+		ids = frappe.parse_json(ids)
+	state = frappe.cache.get_value(_scan_cache_key(server_name), use_local_cache=False) or {}
+	if state.get("status") != "Done":
+		frappe.throw(_("Scan the server again: the last scan result is no longer available."))
+	managed = _managed_benches(server_name)
+	names = []
+	for cid in ids or []:
+		values = site_record(state["scan"], cid)
+		if not values:
+			frappe.throw(_("{0} was not found in the last scan.").format(cid))
+		if values["deployment"] == "Docker" and managed.get(values["compose_project"]):
+			frappe.throw(
+				_("{0} is already managed by thinkNXG Deploy as {1}.").format(
+					values["site_name"], managed[values["compose_project"]]
+				)
+			)
+		scan_key = f"{server_name}::{cid}"
+		existing = frappe.db.get_value("Imported Site", {"scan_key": scan_key})
+		doc = frappe.get_doc("Imported Site", existing) if existing else frappe.new_doc("Imported Site")
+		doc.server = server_name
+		_apply(doc, values, scan_key, state.get("scanned_at"))
+		doc.save()
+		names.append(doc.name)
+	return names
+
+
+def _catalog_lookup():
+	"""Match an app found on a server to a catalog (Apps) record: by repository
+	first, then by package name (the default framework app wins for frappe)."""
+	from thinknxg_deploy.stack.site_import import repo_key
+	from thinknxg_deploy.thinknxg_deploy.utils.sources import get_default_framework_app
+
+	by_repo, by_package = {}, {}
+	for row in frappe.get_all("Apps", fields=["name", "scrubbed_name", "repo_url"], order_by="name"):
+		if row.repo_url:
+			by_repo.setdefault(repo_key(row.repo_url), row.name)
+		if row.scrubbed_name:
+			by_package.setdefault(row.scrubbed_name, []).append(row.name)
+	default_framework = get_default_framework_app()
+
+	def lookup(package: str, repo_url: str) -> str | None:
+		if repo_url and repo_key(repo_url) in by_repo:
+			return by_repo[repo_key(repo_url)]
+		names = by_package.get(package) or []
+		if package == "frappe" and default_framework in names:
+			return default_framework
+		return names[0] if len(names) == 1 else None
+
+	return lookup
+
+
+def _apply(doc, values: dict, scan_key: str, scanned_at) -> None:
+	catalog = _catalog_lookup()
+	apps = values.pop("apps")
+	values.pop("scan_key", None)
+	doc.update(values)
+	doc.scan_key = scan_key
+	doc.last_scanned_at = scanned_at or frappe.utils.now_datetime()
+	doc.set("apps", [])
+	for app in apps:
+		doc.append("apps", {**app, "catalog_app": catalog(app["app"], app.get("repo_url") or "")})
+
+
+def _update_imported_site(doc, scan: dict) -> None:
+	from thinknxg_deploy.stack.site_import import site_record
+
+	prefix = f"{doc.server}::"
+	values = site_record(scan, (doc.scan_key or "")[len(prefix) :])
+	bench_key = (doc.scan_key or "")[len(prefix) :].partition("|")[0]
+	stopped = any(
+		b.get("key") == bench_key and b.get("running") is False and not b.get("sites")
+		for b in scan.get("benches") or []
+	)
+	if values:
+		_apply(doc, values, doc.scan_key, frappe.utils.now_datetime())
+	else:
+		# A stopped Docker bench cannot be read: keep the last apps.
+		doc.status = "Stopped" if stopped else "Not Found"
+		doc.last_scanned_at = frappe.utils.now_datetime()
+	doc.save(ignore_permissions=True)

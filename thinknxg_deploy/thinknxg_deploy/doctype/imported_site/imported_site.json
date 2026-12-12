@@ -1,0 +1,229 @@
+{
+	"actions": [],
+	"creation": "2026-12-12 16:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"server",
+		"site_name",
+		"status",
+		"column_break_main",
+		"deployment",
+		"framework_version",
+		"last_scanned_at",
+		"bench_section",
+		"bench_path",
+		"bench_owner",
+		"column_break_bench",
+		"compose_project",
+		"compose_dir",
+		"container",
+		"docker_image",
+		"apps_section",
+		"site_apps_known",
+		"apps",
+		"notes_section",
+		"notes",
+		"scan_key"
+	],
+	"fields": [
+		{
+			"fieldname": "server",
+			"fieldtype": "Link",
+			"label": "Server",
+			"options": "Server",
+			"reqd": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "site_name",
+			"fieldtype": "Data",
+			"label": "Site",
+			"reqd": 1,
+			"in_list_view": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Running\nStopped\nUnknown\nNot Found",
+			"default": "Unknown",
+			"in_list_view": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_main",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "deployment",
+			"fieldtype": "Select",
+			"label": "Deployment",
+			"options": "Docker\nBench",
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "framework_version",
+			"fieldtype": "Data",
+			"label": "Framework Version",
+			"read_only": 1
+		},
+		{
+			"fieldname": "last_scanned_at",
+			"fieldtype": "Datetime",
+			"label": "Last Scanned",
+			"read_only": 1
+		},
+		{
+			"fieldname": "bench_section",
+			"fieldtype": "Section Break",
+			"label": "Bench"
+		},
+		{
+			"fieldname": "bench_path",
+			"fieldtype": "Data",
+			"label": "Bench Path",
+			"read_only": 1,
+			"description": "Folder of the bench (inside the container for Docker)"
+		},
+		{
+			"fieldname": "bench_owner",
+			"fieldtype": "Data",
+			"label": "Bench Owner",
+			"read_only": 1,
+			"depends_on": "eval:doc.deployment=='Bench'"
+		},
+		{
+			"fieldname": "column_break_bench",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "compose_project",
+			"fieldtype": "Data",
+			"label": "Compose Project",
+			"read_only": 1,
+			"depends_on": "eval:doc.deployment=='Docker'"
+		},
+		{
+			"fieldname": "compose_dir",
+			"fieldtype": "Data",
+			"label": "Compose Folder",
+			"read_only": 1,
+			"depends_on": "eval:doc.deployment=='Docker'"
+		},
+		{
+			"fieldname": "container",
+			"fieldtype": "Data",
+			"label": "Container",
+			"read_only": 1,
+			"depends_on": "eval:doc.deployment=='Docker'"
+		},
+		{
+			"fieldname": "docker_image",
+			"fieldtype": "Data",
+			"label": "Image",
+			"read_only": 1,
+			"depends_on": "eval:doc.deployment=='Docker'"
+		},
+		{
+			"fieldname": "apps_section",
+			"fieldtype": "Section Break",
+			"label": "Apps"
+		},
+		{
+			"fieldname": "site_apps_known",
+			"fieldtype": "Check",
+			"label": "Site Apps Read",
+			"read_only": 1,
+			"description": "Unticked when the site's database could not be reached during the scan: the list then shows the apps on the bench, not which of them are installed on this site."
+		},
+		{
+			"fieldname": "apps",
+			"fieldtype": "Table",
+			"label": "Apps",
+			"options": "Imported Site App",
+			"read_only": 1
+		},
+		{
+			"fieldname": "notes_section",
+			"fieldtype": "Section Break",
+			"label": "Notes"
+		},
+		{
+			"fieldname": "notes",
+			"fieldtype": "Small Text",
+			"label": "Notes"
+		},
+		{
+			"fieldname": "scan_key",
+			"fieldtype": "Data",
+			"label": "Scan Key",
+			"hidden": 1,
+			"read_only": 1,
+			"unique": 1,
+			"no_copy": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-12 16:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Imported Site",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"autoname": "format:IMP-{#####}",
+	"naming_rule": "Expression",
+	"title_field": "site_name",
+	"show_title_field_in_link": 1,
+	"search_fields": "site_name,server",
+	"track_changes": 1,
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "System Manager",
+			"share": 1,
+			"write": 1
+		},
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "Server Manager",
+			"select": 1,
+			"share": 1,
+			"write": 1
+		},
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "thinkNXG Deploy User",
+			"share": 1,
+			"write": 1,
+			"if_owner": 1
+		}
+	],
+	"description": "A site found on a server that thinkNXG Deploy did not deploy. Imported sites are listed for reference: thinkNXG Deploy does not back up, upgrade, restart or remove them."
+}
