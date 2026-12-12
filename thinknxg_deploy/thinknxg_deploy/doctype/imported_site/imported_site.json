@@ -7,6 +7,7 @@
 		"server",
 		"site_name",
 		"status",
+		"migrated_to",
 		"column_break_main",
 		"deployment",
 		"framework_version",
@@ -52,6 +53,13 @@
 			"options": "Running\nStopped\nUnknown\nNot Found",
 			"default": "Unknown",
 			"in_list_view": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "migrated_to",
+			"fieldtype": "Link",
+			"label": "Migrated To",
+			"options": "thinkNXG Site",
 			"read_only": 1
 		},
 		{

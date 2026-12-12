@@ -1,0 +1,149 @@
+---
+# Actions on the OLD (imported) site while it is moved onto a thinkNXG stack.
+#
+# Vars: action (backup | maintenance_on | maintenance_off | stop | start),
+#       kind (Docker | Bench), site_name, bench_path,
+#       bench_owner (Bench), container + compose_project (Docker),
+#       backup_id + dest_dir (backup).
+#
+# Nothing here deletes anything on the old site. The old bench is only put in
+# maintenance mode and stopped, so it can be started again to roll back.
+#
+# Prints: THINKNXG_MIGRATE_BACKUP {...} (backup) and "COUNT <doctype> <n>" lines.
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    docker_bench: "docker exec -u frappe -w {{ bench_path }} {{ container | default('') }} bench"
+    host_python: "{{ bench_path }}/env/bin/python -m frappe.utils.bench_helper frappe"
+    tmp_dir: "/tmp/thinknxg-mig-{{ backup_id | default('0') }}"
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - action in ['backup', 'maintenance_on', 'maintenance_off', 'stop', 'start']
+          - kind in ['Docker', 'Bench']
+          - site_name is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$')
+          - bench_path is match('^/[A-Za-z0-9._/-]{1,250}$')
+          - kind != 'Docker' or container is match('^[A-Za-z0-9][A-Za-z0-9_.-]{0,126}$')
+          - kind != 'Bench' or bench_owner is match('^[a-z_][a-z0-9_-]{0,31}$')
+          - action != 'backup' or backup_id is match('^[0-9]{1,18}$')
+          - action != 'backup' or dest_dir is match('^/home/[A-Za-z0-9_-]+/migration/[0-9]+$')
+
+    # ---------------------------------------------------------------- site mode
+    - name: Maintenance mode on the old site
+      ansible.builtin.shell: |
+        set -eu
+        {% if kind == 'Docker' %}
+        {{ docker_bench }} --site {{ site_name }} set-maintenance-mode {{ 'on' if action in ['maintenance_on', 'backup'] else 'off' }}
+        {% else %}
+        cd "{{ bench_path }}/sites" && {{ host_python }} --site {{ site_name }} set-maintenance-mode {{ 'on' if action in ['maintenance_on', 'backup'] else 'off' }}
+        {% endif %}
+      args:
+        executable: /bin/bash
+      become_user: "{{ bench_owner if kind == 'Bench' else 'root' }}"
+      when: action in ['maintenance_on', 'maintenance_off', 'backup'] and (maintenance | default(true) | bool or action != 'backup')
+
+    # ------------------------------------------------------------------ backup
+    - name: Back up the old site (database, public and private files)
+      ansible.builtin.shell: |
+        set -eu
+        {% if kind == 'Docker' %}
+        docker exec -u frappe {{ container }} rm -rf {{ tmp_dir }}
+        docker exec -u frappe {{ container }} mkdir -p {{ tmp_dir }}
+        {{ docker_bench }} --site {{ site_name }} backup --with-files --backup-path {{ tmp_dir }}
+        rm -rf "{{ dest_dir }}"; mkdir -p "{{ dest_dir }}"
+        docker cp {{ container }}:{{ tmp_dir }}/. "{{ dest_dir }}/"
+        docker exec -u frappe {{ container }} cat {{ bench_path }}/sites/{{ site_name }}/site_config.json > "{{ dest_dir }}/site_config.json"
+        docker exec -u frappe {{ container }} rm -rf {{ tmp_dir }}
+        {% else %}
+        rm -rf "{{ tmp_dir }}"; mkdir -p "{{ tmp_dir }}"; chown {{ bench_owner }} "{{ tmp_dir }}"
+        cd "{{ bench_path }}/sites"
+        su -s /bin/bash {{ bench_owner }} -c '{{ host_python }} --site {{ site_name }} backup --with-files --backup-path {{ tmp_dir }}'
+        rm -rf "{{ dest_dir }}"; mkdir -p "{{ dest_dir }}"
+        cp -a "{{ tmp_dir }}/." "{{ dest_dir }}/"
+        cp "{{ bench_path }}/sites/{{ site_name }}/site_config.json" "{{ dest_dir }}/site_config.json"
+        rm -rf "{{ tmp_dir }}"
+        {% endif %}
+        chmod 700 "{{ dest_dir }}"; chmod 600 "{{ dest_dir }}"/*
+      args:
+        executable: /bin/bash
+      register: backup
+      when: action == 'backup'
+
+    - name: List the backup files
+      ansible.builtin.command: ls -1 "{{ dest_dir }}"
+      register: listing
+      changed_when: false
+      when: action == 'backup'
+
+    - name: Count records on the old site
+      ansible.builtin.shell: |
+        set -eu
+        for dt in User File; do
+          {% if kind == 'Docker' %}
+          n=$({{ docker_bench }} --site {{ site_name }} execute frappe.db.count --args "['$dt']" | tail -n1)
+          {% else %}
+          cd "{{ bench_path }}/sites"
+          n=$(su -s /bin/bash {{ bench_owner }} -c "{{ host_python }} --site {{ site_name }} execute frappe.db.count --args \"['$dt']\"" | tail -n1)
+          {% endif %}
+          echo "COUNT $dt $n"
+        done
+      args:
+        executable: /bin/bash
+      register: counts
+      changed_when: false
+      when: action == 'backup'
+
+    - name: Report the backup
+      ansible.builtin.debug:
+        msg: >-
+          THINKNXG_MIGRATE_BACKUP {{ {'id': backup_id, 'dest_dir': dest_dir,
+          'files': listing.stdout_lines | reject('equalto', 'site_config.json') | list,
+          'counts': counts.stdout_lines | select('match', '^COUNT ') | list} | to_json }}
+      when: action == 'backup'
+
+    # ---------------------------------------------------------------- stop / start
+    - name: Stop or start the old site (Docker)
+      # Every container of the compose project is stopped or started (the
+      # database and caches first). Nothing is removed.
+      ansible.builtin.shell: |
+        set -eu
+        {% raw %}
+        fmt='{{.ID}} {{.Names}}'
+        {% endraw %}
+        {% if compose_project | default('') %}
+        list=$(docker ps -a --filter "label=com.docker.compose.project={{ compose_project }}" --format "$fmt")
+        {% else %}
+        list=$(docker ps -a --filter "name=^/{{ container }}$" --format "$fmt")
+        {% endif %}
+        [ -n "$list" ] || { echo "no containers found for the old site"; exit 1; }
+        {% if action == 'stop' %}
+        docker stop $(echo "$list" | awk '{print $1}')
+        {% else %}
+        for id in $(echo "$list" | grep -E 'db|redis|maria' | awk '{print $1}'); do docker start "$id"; done
+        for id in $(echo "$list" | grep -v -E 'db|redis|maria' | awk '{print $1}'); do docker start "$id"; done
+        {% endif %}
+      args:
+        executable: /bin/bash
+      when: action in ['stop', 'start'] and kind == 'Docker'
+
+    - name: Find the supervisor group of the old bench
+      ansible.builtin.shell: |
+        conf="{{ bench_path }}/config/supervisor.conf"
+        [ -f "$conf" ] && command -v supervisorctl >/dev/null 2>&1 \
+          && sed -n 's/^\[group:\(.*\)\]$/\1/p' "$conf" | head -n1 || true
+      args:
+        executable: /bin/bash
+      register: group
+      changed_when: false
+      when: action in ['stop', 'start'] and kind == 'Bench'
+
+    - name: Stop or start the old bench (supervisor)
+      ansible.builtin.command: "supervisorctl {{ action }} {{ group.stdout | trim }}:"
+      when: action in ['stop', 'start'] and kind == 'Bench' and (group.stdout | default('') | trim) != ''
+
+    - name: Say when the old bench has to be stopped by hand
+      ansible.builtin.debug:
+        msg: "THINKNXG_MIGRATE_NOTE {{ {'manual': true, 'text': 'No supervisor group was found for ' ~ bench_path ~ '; stop or start its services yourself.'} | to_json }}"
+      when: action in ['stop', 'start'] and kind == 'Bench' and (group.stdout | default('') | trim) == ''

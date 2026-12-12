@@ -29,7 +29,8 @@ Supported ecosystem: **thinkNXG, thinkNXG ERP, thinkNXG and Custom Apps.**
 | `Custom Image` | Framework source + apps (+ refs/commits) built into a Docker image on a server. |
 | `thinkNXG Site` | A deployed site: server, image, installed apps with commits and versions, update and backup state. |
 | `Site Upgrade` | A coordinated upgrade of one site, with its compatibility report, backup and log. |
-| `Imported Site` | A site found on a server that thinkNXG Deploy did not deploy, with its bench and apps. Listed for reference only. |
+| `Imported Site` | A site found on a server that thinkNXG Deploy did not deploy, with its bench and apps. Listed for reference until it is migrated. |
+| `Site Migration` | The move of an imported site onto a thinkNXG-managed stack: pre-check report, new site, backup, log, cut-over and roll back. |
 
 The catalog seeded on install contains thinkNXG (`thinkNXG/thinkNXG`), thinkNXG Framework (`thinknxg/thinkNXG`, version-16) and thinkNXG ERP (`thinkNXG/thinkNXG ERP`). Seeding never overwrites records you have changed.
 
@@ -126,6 +127,17 @@ Servers that already run thinkNXG / Frappe benches can be added like any other s
 For each site it shows the apps installed on it (when the site's database is reachable) and, for every app on the bench, its version, branch, commit and repository; apps are linked to catalog entries when the repository or package matches. Credentials in repository URLs are removed, and no passwords or `site_config.json` values are read. Sites already deployed by thinkNXG Deploy are shown but cannot be imported again.
 
 Pick the sites to import; each becomes an `Imported Site`. **Scan Again** (on the server dialog or any imported site) refreshes all imported sites of that server, and marks sites that are gone as *Not Found*. Imported sites are listed for reference only: thinkNXG Deploy does not back up, upgrade, restart or remove them. The server needs `python3`, and Docker scans need the SSH user to be able to run `docker` (the scan runs with `become`).
+
+### Migrating an imported site to thinkNXG Deploy
+
+An imported site can be moved onto a stack that thinkNXG Deploy builds and manages, so it gets backups, upgrades and restarts like any other site. Open the `Imported Site` and choose **Migrate to thinkNXG Deploy**. The dialog first checks the site and lists what blocks it and what is not carried over.
+
+1. **Pre-check.** The apps installed on the site must each have a git repository and a known commit, and match an entry in the app catalog (add private apps to the catalog first). The framework version must be set up under *Framework Versions*. Apps on the bench but not installed on the site are left out.
+2. **Prepare (no downtime).** An image is built from the exact commits the old site runs, a new `thinkNXG Site` is created for the same domain, and its stack is started with the web frontend held back, so the domain is not routed to it yet.
+3. **Cut over (short downtime).** The old site goes into maintenance mode and is backed up (database, public and private files). The backup is restored into the new site, the old site's encryption key is carried over (so saved passwords and API secrets still work) and the site is migrated. User and File counts must match the old site, otherwise nothing is switched. Then the old site is stopped and the new frontend starts. If anything fails before that point, the old site is put back in service.
+4. **Way back.** Nothing on the old site is deleted. **Roll Back to Old Site** stops the new site and starts the old one; changes made on the new site after the cut-over are not copied back.
+
+Docker benches are stopped by stopping their Compose project's containers. Benches installed directly are stopped through their supervisor group when there is one; otherwise the log tells you to stop the services yourself (the site stays in maintenance mode). Not carried over: settings in the old `site_config.json` (except the encryption key), cron jobs and backups outside the bench, and files outside the site folder. After the move, sign in with the old site's users; the administrator password is the old one. The backup used stays on the server under `/home/<bench>/migration/<id>`.
 
 ## Updates, backups and upgrades
 

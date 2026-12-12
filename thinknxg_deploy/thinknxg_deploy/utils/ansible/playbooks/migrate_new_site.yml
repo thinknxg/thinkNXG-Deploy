@@ -1,0 +1,152 @@
+---
+# Actions on the NEW thinkNXG stack while an imported site is moved onto it.
+#
+# Vars: action (restore | verify | cutover), bench_name, site_url, backup_id,
+#       dest_dir (host folder written by migrate_old_site.yml),
+#       db_username, db_password (secret).
+#
+# restore: copy the backup into the stack, restore it over the freshly created
+#          site, carry over the encryption key, migrate, clear cache.
+# verify:  ping the site and count records ("COUNT <doctype> <n>").
+# cutover: start the web frontend (it was held back so Traefik did not route
+#          the domain to a half-ready site).
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project_name: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    compose: "docker compose -p {{ project_name }} -f pwd.yml"
+    site: "--site {{ site_url }}"
+    bk: "/home/frappe/frappe-bench/sites/thinknxg-backups/{{ backup_id | default('0') }}"
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - action in ['restore', 'verify', 'cutover']
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - action == 'cutover' or backup_id is match('^[0-9]{1,18}$')
+          - action != 'restore' or dest_dir is match('^/home/[A-Za-z0-9_-]+/migration/[0-9]+$')
+
+    # ----------------------------------------------------------------- restore
+    - name: Copy the backup into the stack
+      ansible.builtin.shell: |
+        set -eu
+        cd "{{ repo_dir }}"
+        {{ compose }} exec -T -u root backend sh -c 'rm -rf {{ bk }} && mkdir -p {{ bk }}'
+        {{ compose }} cp "{{ dest_dir }}/." backend:{{ bk }}/
+        {{ compose }} exec -T -u root backend chown -R frappe:frappe {{ bk }}
+      args:
+        executable: /bin/bash
+      when: action == 'restore'
+
+    - name: Restore database and files over the new site
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ repo_dir }}"
+        DB=$({{ compose }} exec -T backend sh -c "ls -1 {{ bk }}/*-database.sql.gz | head -n1")
+        PUB=$({{ compose }} exec -T backend sh -c "ls -1 {{ bk }}/*-files.tar 2>/dev/null | grep -v private | head -n1" || true)
+        PRIV=$({{ compose }} exec -T backend sh -c "ls -1 {{ bk }}/*-private-files.tar 2>/dev/null | head -n1" || true)
+        ARGS=""
+        [ -n "$PUB" ] && ARGS="$ARGS --with-public-files $PUB"
+        [ -n "$PRIV" ] && ARGS="$ARGS --with-private-files $PRIV"
+        {{ compose }} exec -T backend bench {{ site }} restore "$DB" $ARGS \
+          --db-root-username "$DB_ROOT_USERNAME" --db-root-password "$DB_ROOT_PASSWORD" --force
+      args:
+        executable: /bin/bash
+      environment:
+        DB_ROOT_USERNAME: "{{ db_username | default('root') }}"
+        DB_ROOT_PASSWORD: "{{ db_password | default('') }}"
+      when: action == 'restore'
+      no_log: true
+
+    - name: Carry over the encryption key of the old site
+      # Saved passwords and API secrets in the restored database can only be
+      # read with the old key. The key is passed through the environment and
+      # never appears in the log.
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ repo_dir }}"
+        KEY=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("encryption_key",""))' "{{ dest_dir }}/site_config.json")
+        if [ -n "$KEY" ]; then
+          {{ compose }} exec -T -e KEY="$KEY" backend sh -c 'bench {{ site }} set-config encryption_key "$KEY"'
+          echo "encryption key carried over"
+        else
+          echo "the old site has no encryption key"
+        fi
+      args:
+        executable: /bin/bash
+      when: action == 'restore'
+      no_log: true
+
+    - name: Bring the restored site up to date and clear caches
+      ansible.builtin.shell: |
+        set -eu
+        cd "{{ repo_dir }}"
+        {{ compose }} exec -T backend bench {{ site }} migrate
+        {{ compose }} exec -T backend bench {{ site }} set-maintenance-mode off
+        {{ compose }} exec -T backend bench {{ site }} clear-cache
+      args:
+        executable: /bin/bash
+      when: action == 'restore'
+
+    # ------------------------------------------------------------------ verify
+    - name: Wait for the new site to be created
+      # Stops at once, with the log, when the create-site step fails instead of
+      # waiting for the whole time-out.
+      ansible.builtin.shell: |
+        set -u
+        cd "{{ repo_dir }}"
+        cid=$({{ compose }} ps -a -q create-site | head -n1)
+        [ -n "$cid" ] || { echo "the create-site step does not exist"; exit 1; }
+        for i in $(seq 1 {{ wait_retries | int }}); do
+          state=$(docker inspect -f '{% raw %}{{.State.Status}} {{.State.ExitCode}}{% endraw %}' "$cid")
+          case "$state" in
+            "exited 0") exit 0 ;;
+            exited*) echo "creating the site failed:"; docker logs --tail 25 "$cid" 2>&1; exit 1 ;;
+          esac
+          sleep 10
+        done
+        echo "the site was not created in time"; exit 1
+      args:
+        executable: /bin/bash
+      changed_when: false
+      when: action == 'verify' and wait_retries | default(0) | int > 0
+
+    - name: Health check
+      ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} execute frappe.ping"
+      args:
+        chdir: "{{ repo_dir }}"
+      register: ping
+      changed_when: false
+      until: ping.rc == 0 and 'pong' in ping.stdout
+      retries: "{{ 6 if wait_retries | default(0) | int > 0 else 0 }}"
+      delay: 10
+      when: action in ['verify', 'restore']
+
+    - name: Count records on the new site
+      ansible.builtin.shell: |
+        set -eu
+        cd "{{ repo_dir }}"
+        for dt in User File; do
+          n=$({{ compose }} exec -T backend bench {{ site }} execute frappe.db.count --args "['$dt']" | tail -n1)
+          echo "COUNT $dt $n"
+        done
+      args:
+        executable: /bin/bash
+      register: counts
+      changed_when: false
+      when: action in ['verify', 'restore']
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "THINKNXG_MIGRATE_NEW {{ {'counts': counts.stdout_lines | select('match', '^COUNT ') | list} | to_json }}"
+      when: action in ['verify', 'restore']
+
+    # ----------------------------------------------------------------- cutover
+    - name: Start the web frontend so the domain is served by the new stack
+      ansible.builtin.command: "{{ compose }} up -d --no-deps frontend"
+      args:
+        chdir: "{{ repo_dir }}"
+      when: action == 'cutover'

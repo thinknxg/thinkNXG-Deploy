@@ -18,6 +18,6 @@
       when: not compose_file_stat.stat.exists
 
     - name: Start the stack
-      ansible.builtin.command: docker compose -p {{ project_name }} -f {{ compose_file }} up -d --quiet-pull --remove-orphans
+      ansible.builtin.command: docker compose -p {{ project_name }} -f {{ compose_file }} up -d --quiet-pull --remove-orphans{{ ' --scale frontend=0' if hold_frontend | default(false) | bool else '' }}
       args:
         chdir: "{{ repo_dir }}"

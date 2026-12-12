@@ -1,0 +1,189 @@
+{
+	"actions": [],
+	"autoname": "format:MIG-{#####}",
+	"creation": "2026-12-12 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"imported_site",
+		"server",
+		"site_name",
+		"column_break_main",
+		"status",
+		"phase",
+		"target_section",
+		"final_domain",
+		"bench_name",
+		"ssl_enabled",
+		"accept_local_changes",
+		"column_break_target",
+		"custom_image",
+		"new_site",
+		"backup_id",
+		"started_at",
+		"finished_at",
+		"report_section",
+		"report",
+		"log_section",
+		"migration_log"
+	],
+	"fields": [
+		{
+			"fieldname": "imported_site",
+			"fieldtype": "Link",
+			"label": "Imported Site",
+			"options": "Imported Site",
+			"reqd": 1,
+			"set_only_once": 1
+		},
+		{
+			"fieldname": "server",
+			"fieldtype": "Link",
+			"label": "Server",
+			"options": "Server",
+			"read_only": 1
+		},
+		{
+			"fieldname": "site_name",
+			"fieldtype": "Data",
+			"label": "Old Site",
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_main",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Draft\nPreparing\nReady To Cut Over\nCutting Over\nCompleted\nFailed\nRolled Back",
+			"default": "Draft",
+			"read_only": 1,
+			"in_list_view": 1,
+			"no_copy": 1
+		},
+		{
+			"fieldname": "phase",
+			"fieldtype": "Data",
+			"label": "Failed During",
+			"read_only": 1
+		},
+		{
+			"fieldname": "target_section",
+			"fieldtype": "Section Break",
+			"label": "New thinkNXG Site"
+		},
+		{
+			"fieldname": "final_domain",
+			"fieldtype": "Data",
+			"label": "Domain",
+			"reqd": 1,
+			"description": "The domain the site keeps. It is served by the new stack after the cut-over."
+		},
+		{
+			"fieldname": "bench_name",
+			"fieldtype": "Data",
+			"label": "New Bench Name",
+			"reqd": 1
+		},
+		{
+			"fieldname": "ssl_enabled",
+			"fieldtype": "Check",
+			"label": "Serve with HTTPS (Let's Encrypt)"
+		},
+		{
+			"fieldname": "accept_local_changes",
+			"fieldtype": "Check",
+			"label": "Accept loss of uncommitted app changes",
+			"description": "Apps with changes that are not committed are rebuilt from their committed code only."
+		},
+		{
+			"fieldname": "column_break_target",
+			"fieldtype": "Column Break"
+		},
+		{
+			"fieldname": "custom_image",
+			"fieldtype": "Link",
+			"label": "Custom Image",
+			"options": "Custom Image",
+			"read_only": 1
+		},
+		{
+			"fieldname": "new_site",
+			"fieldtype": "Link",
+			"label": "thinkNXG Site",
+			"options": "thinkNXG Site",
+			"read_only": 1
+		},
+		{
+			"fieldname": "backup_id",
+			"fieldtype": "Data",
+			"label": "Backup",
+			"read_only": 1
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started",
+			"read_only": 1
+		},
+		{
+			"fieldname": "finished_at",
+			"fieldtype": "Datetime",
+			"label": "Finished",
+			"read_only": 1
+		},
+		{
+			"fieldname": "report_section",
+			"fieldtype": "Section Break",
+			"label": "Report"
+		},
+		{
+			"fieldname": "report",
+			"fieldtype": "Code",
+			"label": "Pre-check Report",
+			"options": "JSON",
+			"read_only": 1
+		},
+		{
+			"fieldname": "log_section",
+			"fieldtype": "Section Break",
+			"label": "Log"
+		},
+		{
+			"fieldname": "migration_log",
+			"fieldtype": "Long Text",
+			"label": "Log",
+			"read_only": 1
+		}
+	],
+	"grid_page_length": 50,
+	"links": [],
+	"modified": "2026-12-12 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Site Migration",
+	"naming_rule": "Expression",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"create": 1,
+			"delete": 1,
+			"email": 1,
+			"export": 1,
+			"print": 1,
+			"read": 1,
+			"report": 1,
+			"role": "System Manager",
+			"share": 1,
+			"write": 1
+		}
+	],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"title_field": "site_name",
+	"track_changes": 1
+}
