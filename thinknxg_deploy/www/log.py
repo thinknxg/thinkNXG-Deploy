@@ -2,57 +2,62 @@ import math
 
 import frappe
 
-from thinknxg_deploy.thinknxg_deploy.utils.web import require_login
+from thinknxg_deploy.thinknxg_deploy.utils.web import require_login, ui_context
+
+PAGE_LENGTH = 25
 
 
 def get_context(context):
 	require_login("/log")
 	context.no_cache = 1
-	"""Get context for log page - fetch Ansible Logs for current user."""
+	ui_context(context, "logs", "Activity Logs")
 
 	user = frappe.session.user
+	try:
+		page = max(1, int(frappe.form_dict.page or 1))
+	except ValueError:
+		page = 1
+	status = frappe.form_dict.status or ""
+	filters = {"triggered_by": user}
+	if status in ("Success", "Failed", "Unreachable", "Running"):
+		filters["status"] = status
 
-	# Pagination
-	page_length = 10
-	page = frappe.form_dict.page or 1
-	page = int(page)
-
-	# Get total count
-	total_logs = frappe.db.count("Ansible Log", filters={"triggered_by": user})
-
-	# Calculate pagination
-	total_pages = math.ceil(total_logs / page_length) if total_logs > 0 else 1
-	start = (page - 1) * page_length
-
-	# Get logs for current page
-	logs = frappe.db.get_list(
+	total = frappe.db.count("Ansible Log", filters=filters)
+	pages = max(1, math.ceil(total / PAGE_LENGTH))
+	page = min(page, pages)
+	logs = frappe.get_list(
 		"Ansible Log",
-		filters={"triggered_by": user},
+		filters=filters,
 		fields=[
 			"name",
 			"operation",
 			"server_name",
 			"status",
 			"rc",
-			"triggered_by",
 			"executed_on",
 			"site_name",
 			"bench_name",
-			"creation",
-			"modified",
+			"stdout_tail",
+			"stderr_tail",
 		],
 		order_by="executed_on desc",
-		limit_start=start,
-		limit_page_length=page_length,
+		limit_start=(page - 1) * PAGE_LENGTH,
+		limit_page_length=PAGE_LENGTH,
 	)
-
 	context.logs = logs
-	context.user = user
+	context.logs_json = [
+		{
+			"name": log.name,
+			"title": f"{log.operation} · {log.server_name or ''}",
+			"status": log.status,
+			"when": str(log.executed_on),
+			"stdout": log.stdout_tail or "",
+			"stderr": log.stderr_tail or "",
+		}
+		for log in logs
+	]
 	context.page = page
-	context.total_pages = total_pages
-	context.total_logs = total_logs
-	context.page_length = page_length
-	context.has_prev = page > 1
-	context.has_next = page < total_pages
-
+	context.pages = pages
+	context.total = total
+	context.status = status
 	return context

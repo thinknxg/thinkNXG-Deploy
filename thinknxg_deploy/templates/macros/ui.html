@@ -1,0 +1,30 @@
+{% from "templates/macros/lucide.html" import ic %}
+
+{% macro badge(cls, text) -%}
+<span class="badge {{ cls }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro empty(icon, title, text, cta_label="", cta_url="") -%}
+<div class="empty">
+    <span class="empty-ico">{{ ic(icon, 22) }}</span>
+    <h3>{{ title }}</h3>
+    <p>{{ text }}</p>
+    {% if cta_label %}<a class="btn primary" href="{{ cta_url }}">{{ cta_label }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro meter(label, pct) -%}
+{% set cls = "bad" if pct >= 90 else "warn" if pct >= 75 else "" %}
+<div class="meter {{ "" if label else "nl" }}">{% if label %}<span>{{ label }}</span>{% endif %}<div class="progress"><i class="{{ cls }}" style="width:{{ pct }}%"></i></div><b>{{ pct | round(0) | int }}%</b></div>
+{%- endmacro %}
+
+{% macro bytes(n) -%}
+{%- if n is none -%}—{%- elif n >= 1073741824 -%}{{ "%.1f" | format(n / 1073741824) }} GB{%- else -%}{{ (n / 1048576) | int }} MB{%- endif -%}
+{%- endmacro %}
+
+{% macro page_head(title, sub="") -%}
+<div class="page-head">
+    <div><h1>{{ title }}</h1>{% if sub %}<p>{{ sub }}</p>{% endif %}</div>
+    <div class="actions">{{ caller() if caller else "" }}</div>
+</div>
+{%- endmacro %}

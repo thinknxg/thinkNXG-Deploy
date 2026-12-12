@@ -1,0 +1,7 @@
+<div class="palette-back" id="palette" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="palette">
+        <input type="text" id="palette-input" placeholder="Search pages, servers and applications…" autocomplete="off" aria-label="Search">
+        <ul id="palette-list"></ul>
+    </div>
+</div>
+<script type="application/json" id="search-index">{{ (search_index or []) | tojson }}</script>

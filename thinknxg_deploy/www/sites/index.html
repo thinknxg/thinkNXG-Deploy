@@ -3,24 +3,99 @@
 {% block page_title %}My Sites{% endblock %}
 
 {% block body %}
-<div class="mx-auto" x-data="mySites()" x-init="load()">
-    <div class="flex items-center justify-between mb-6">
-        <h1 class="text-xl font-semibold text-gray-900">My Sites</h1>
-        <a href="/self-host"
-            class="px-4 py-2 rounded-md text-sm font-medium bg-gray-900 text-white hover:bg-gray-800">New Site</a>
+<div x-data="mySites()" x-init="load()">
+    <div class="page-head">
+        <div><h1>Applications</h1><p>Deployed sites, their apps, updates and backups.</p></div>
+        <div class="actions">
+            <div class="seg" role="group" aria-label="View">
+                <button type="button" :class="view === 'table' && 'on'" @click="setView('table')">{% raw %}<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>{% endraw %} Table</button>
+                <button type="button" :class="view === 'cards' && 'on'" @click="setView('cards')"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg> Cards</button>
+            </div>
+            <a href="/self-host" class="btn primary">New Application</a>
+        </div>
     </div>
 
     <template x-if="loading">
-        <p class="text-sm text-gray-500">Loading…</p>
+        <div class="card"><div class="card-body stack"><div class="skeleton" style="height:18px;width:40%"></div><div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:80%"></div></div></div>
     </template>
 
     <template x-if="!loading && sites.length === 0">
-        <div class="bg-white border border-gray-200 rounded-lg p-8 text-center">
-            <p class="text-sm text-gray-600 mb-4">You have no deployed sites yet.</p>
-            <a href="/self-host" class="text-sm font-medium text-gray-900 underline">Deploy your first site</a>
-        </div>
+        <div class="card"><div class="empty">
+            <h3>No applications yet</h3><p>Deploy your first site to see it here.</p>
+            <a href="/self-host" class="btn primary">Deploy your first site</a></div></div>
     </template>
 
+    <div class="card" x-show="!loading && sites.length && view === 'table'" x-cloak>
+        <div class="tbl-bar"><div class="search-box"><input class="input" x-model="q" placeholder="Search applications" aria-label="Search applications" style="padding-left:11px"></div></div>
+        <div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Application</th><th>Status</th><th>Server</th><th>Version</th><th>Updates</th><th>Last backup</th><th></th></tr></thead>
+            <tbody>
+                <template x-for="site in filtered()" :key="site.name">
+                    <tr>
+                        <td><a class="cell-main" :href="`https://${site.site_url}`" target="_blank" rel="noopener" x-text="site.site_url"></a>
+                            <div class="cell-sub" x-text="`${site.apps.length} app(s)`"></div></td>
+                        <td><span class="badge" :class="badgeClass(site.status)" x-text="site.status"></span></td>
+                        <td class="muted" x-text="site.server_name"></td>
+                        <td class="muted" x-text="[site.version_label || site.frappe_version || '-', site.framework_version_installed].filter(Boolean).join(' · ')"></td>
+                        <td><span class="badge" :class="site.updates_available ? 'info' : 'ok'" x-text="site.updates_available ? 'Available' : 'Up to date'"></span></td>
+                        <td class="muted" x-text="site.last_backup_at || 'Never'"></td>
+                        <td class="num"><button class="btn sm" @click="open(site)">Details</button></td>
+                    </tr>
+                </template>
+            </tbody>
+        </table></div>
+    </div>
+
+    <div class="drawer-back" :class="drawer && 'open'" @click.self="drawer = null" @keydown.escape.window="drawer = null" x-cloak>
+        <aside class="drawer" x-show="drawer">
+            <template x-if="drawer">
+                <div style="display:flex;flex-direction:column;height:100%">
+                    <div class="drawer-head"><div><b x-text="drawer.site_url"></b><div class="cell-sub" x-text="`${drawer.server_name} · ${drawer.status}`"></div></div>
+                        <button class="icon-btn" @click="drawer = null" aria-label="Close">✕</button></div>
+                    <div class="drawer-body">
+                        <div class="tabs" role="tablist">
+                            <template x-for="t in ['health','apps','domain','deployments','logs']" :key="t">
+                                <button :class="tab === t && 'on'" @click="selectTab(t)" x-text="{health:'Health',apps:'Apps & versions',domain:'Domain',deployments:'Deployment history',logs:'Logs'}[t]"></button>
+                            </template>
+                        </div>
+                        <div x-show="tab === 'health'">
+                            <dl class="kv">
+                                <dt>Status</dt><dd x-text="drawer.status"></dd>
+                                <dt>Updates</dt><dd x-text="drawer.updates_available ? 'Available' : 'Up to date'"></dd>
+                                <dt>Last checked</dt><dd x-text="drawer.last_checked_for_updates || 'Never'"></dd>
+                                <dt>Last backup</dt><dd x-text="drawer.last_backup_at || 'Never'"></dd>
+                                <dt>Last upgrade</dt><dd x-text="drawer.last_upgrade || 'Never'"></dd>
+                            </dl>
+                        </div>
+                        <div x-show="tab === 'apps'">
+                            <p class="help">Apps installed on this site, with the branch or tag each one follows.</p>
+                            <table class="tbl"><thead><tr><th>App</th><th>Branch / tag</th><th>Version</th></tr></thead>
+                                <tbody><template x-for="a in drawer.apps" :key="a.app_name"><tr><td class="cell-main" x-text="a.app_name"></td><td x-text="a.ref"></td><td x-text="a.installed_version || '-'"></td></tr></template></tbody></table>
+                        </div>
+                        <div x-show="tab === 'domain'">
+                            <dl class="kv"><dt>Domain</dt><dd x-text="drawer.site_url"></dd><dt>Server</dt><dd x-text="drawer.server_name"></dd></dl>
+                            <p class="help" style="margin-top:12px">Check DNS and SSL for all domains on the <a href="/domains" style="text-decoration:underline">Domains</a> page.</p>
+                        </div>
+                        <div x-show="tab === 'deployments'">
+                            <template x-if="detailLoading"><div class="skeleton" style="height:60px"></div></template>
+                            <template x-if="!detailLoading && !detail.deployments.length"><p class="help">No upgrades recorded for this application.</p></template>
+                            <table class="tbl" x-show="detail.deployments.length"><thead><tr><th>Upgrade</th><th>Status</th><th>Started</th></tr></thead>
+                                <tbody><template x-for="u in detail.deployments" :key="u.name"><tr><td class="cell-main" x-text="u.name"></td><td><span class="badge" :class="badgeClass(u.status)" x-text="u.status"></span></td><td class="muted" x-text="u.started_at || u.creation"></td></tr></template></tbody></table>
+                        </div>
+                        <div x-show="tab === 'logs'">
+                            <template x-if="detailLoading"><div class="skeleton" style="height:60px"></div></template>
+                            <template x-if="!detailLoading && !detail.logs.length"><p class="help">No playbook runs recorded for this application.</p></template>
+                            <table class="tbl" x-show="detail.logs.length"><thead><tr><th>Operation</th><th>Result</th><th>When</th></tr></thead>
+                                <tbody><template x-for="l in detail.logs" :key="l.name"><tr><td class="cell-main" x-text="l.operation"></td><td><span class="badge" :class="badgeClass(l.status)" x-text="l.status"></span></td><td class="muted" x-text="l.executed_on"></td></tr></template></tbody></table>
+                            <p class="help" style="margin-top:10px"><a href="/log" style="text-decoration:underline">Open full logs</a></p>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </aside>
+    </div>
+
+    <div x-show="view === 'cards'" x-cloak>
     <template x-for="site in sites" :key="site.name">
         <div class="bg-white border border-gray-200 rounded-lg p-6 mb-4">
             <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -107,11 +182,12 @@
             <template x-if="upgrades[site.name]">
                 <div class="mt-4 border border-gray-200 rounded-md p-3">
                     <p class="text-xs font-semibold mb-2" x-text="`Upgrade ${upgrades[site.name].name}: ${upgrades[site.name].status}`"></p>
-                    <pre class="text-xs text-gray-600 whitespace-pre-wrap max-h-56 overflow-y-auto" x-text="upgrades[site.name].log"></pre>
+                    <div class="terminal"><pre class="term-body" style="padding:12px 16px;white-space:pre-wrap;max-height:260px" x-text="upgrades[site.name].log"></pre></div>
                 </div>
             </template>
         </div>
     </template>
+    </div>
 </div>
 {% endblock %}
 
@@ -124,6 +200,43 @@
         return {
             sites: [],
             loading: true,
+            q: '',
+            view: (() => { try { return localStorage.getItem('tnx-sites-view') || 'table'; } catch (e) { return 'table'; } })(),
+            drawer: null,
+            tab: 'health',
+            detail: { deployments: [], logs: [] },
+            detailLoading: false,
+            setView(v) { this.view = v; try { localStorage.setItem('tnx-sites-view', v); } catch (e) { } },
+            filtered() {
+                const q = this.q.trim().toLowerCase();
+                return q ? this.sites.filter(s => (s.site_url + ' ' + s.server_name + ' ' + s.status).toLowerCase().includes(q)) : this.sites;
+            },
+            badgeClass(status) {
+                if (['Deployed', 'Completed', 'Success'].includes(status)) return 'ok';
+                if (['Failed', 'Build Failed', 'Unreachable'].includes(status)) return 'bad';
+                if (['Rolled Back'].includes(status)) return 'warn';
+                if (['Building', 'Deploying', 'Upgrading', 'Running', 'Migrating', 'Building Image'].includes(status)) return 'info run';
+                return '';
+            },
+            open(site) { this.drawer = site; this.tab = 'health'; this.detail = { deployments: [], logs: [] }; },
+            async selectTab(t) {
+                this.tab = t;
+                if ((t === 'deployments' || t === 'logs') && !this.detail.loadedFor) {
+                    this.detailLoading = true;
+                    const get = async (doctype, filters, fields, order) => {
+                        const r = await frappe_call('/api/method/frappe.client.get_list', { doctype, filters, fields, order_by: order, limit_page_length: 15 }, 'POST');
+                        return r.message || [];
+                    };
+                    try {
+                        const site = this.drawer;
+                        this.detail = {
+                            loadedFor: site.name,
+                            deployments: await get('Site Upgrade', { site: site.name }, ['name', 'status', 'started_at', 'creation'], 'creation desc'),
+                            logs: await get('Ansible Log', { site_name: site.site_url }, ['name', 'operation', 'status', 'executed_on'], 'executed_on desc'),
+                        };
+                    } finally { this.detailLoading = false; }
+                }
+            },
             busy: {},
             selection: {},
             options: {},

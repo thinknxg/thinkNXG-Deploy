@@ -7,7 +7,9 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"ignore": ["public/js/vendor/**/*"]
+		"ignore": [
+			"public/js/vendor/**/*"
+		]
 	},
 	"formatter": {
 		"enabled": true,
@@ -26,5 +28,19 @@
 		"formatter": {
 			"quoteStyle": "single"
 		}
-	}
+	},
+	"overrides": [
+		{
+			"include": [
+				"thinknxg_deploy/public/js/ui.js"
+			],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noForEach": "off"
+					}
+				}
+			}
+		}
+	]
 }

@@ -1,0 +1,135 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty, meter %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1><span id="greet" data-fallback="{{ greeting }}">{{ greeting }}</span>, {{ full_name }}</h1>
+        <p>Here is what is running across your infrastructure.</p>
+    </div>
+    <div class="actions">
+        <a class="btn" href="/log">{{ ic("activity", 16) }} Activity</a>
+        <a class="btn primary" href="/self-host">{{ ic("plus", 16) }} Add New Server</a>
+    </div>
+</div>
+
+<section class="grid c4" aria-label="Summary">
+    <div class="card stat">
+        <div class="stat-top"><span>Total Servers</span><span class="stat-ico">{{ ic("server", 16) }}</span></div>
+        <div class="stat-val">{{ numbers.servers }}</div>
+        <div class="stat-foot">{{ numbers.servers_failed }} failed connection{{ "" if numbers.servers_failed == 1 else "s" }}</div>
+    </div>
+    <div class="card stat">
+        <div class="stat-top"><span>Active Servers</span><span class="stat-ico">{{ ic("shield-check", 16) }}</span></div>
+        <div class="stat-val">{{ numbers.servers_active }}</div>
+        <div class="stat-foot">
+            {% if numbers.servers %}
+            <div class="bar-split" style="flex:1"><i style="width:{{ (numbers.servers_active * 100 / numbers.servers) | round(0) }}%;background:var(--ok)"></i></div>
+            <span>{{ (numbers.servers_active * 100 / numbers.servers) | round(0) | int }}% connected</span>
+            {% else %}No servers yet{% endif %}
+        </div>
+    </div>
+    <div class="card stat">
+        <div class="stat-top"><span>Applications Deployed</span><span class="stat-ico">{{ ic("boxes", 16) }}</span></div>
+        <div class="stat-val">{{ numbers.apps }}</div>
+        <div class="stat-foot">{{ numbers.apps_total }} site{{ "" if numbers.apps_total == 1 else "s" }} in total</div>
+    </div>
+    <div class="card stat">
+        <div class="stat-top"><span>Successful Deployments</span><span class="stat-ico">{{ ic("rocket", 16) }}</span></div>
+        <div class="stat-val">{{ numbers.deploys_ok }}</div>
+        <div class="stat-foot">{{ numbers.deploys_failed }} failed of {{ numbers.deploys_total }} recorded</div>
+    </div>
+</section>
+
+<section class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div><h2>Infrastructure overview</h2><p>Servers connected to this deployment manager</p></div>
+        <a class="btn sm" href="/servers">View all</a>
+    </div>
+    {% if servers %}
+    <div class="tbl-wrap">
+        <table class="tbl">
+            <thead><tr><th>Server</th><th>IP address</th><th>OS</th><th>CPU</th><th>Memory</th><th>Disk</th><th>Status</th><th>Last activity</th><th></th></tr></thead>
+            <tbody>
+            {% for s in servers[:6] %}
+            {% set m = s.metrics %}
+            <tr>
+                <td><a class="cell-main" href="/server?name={{ s.name }}">{{ s.server_name or s.name }}</a><div class="cell-sub">{{ s.sites }} app{{ "" if s.sites == 1 else "s" }}</div></td>
+                <td class="mono">{{ s.server_ip }}</td>
+                <td class="muted">{{ m.os if m else "—" }}</td>
+                <td style="min-width:110px">{% if m and m.cpu_percent is not none %}{{ meter("", m.cpu_percent) }}{% else %}<span class="muted" title="Open the server and press Measure">—</span>{% endif %}</td>
+                <td style="min-width:110px">{% if m and m.mem_total %}{{ meter("", (m.mem_used * 100 / m.mem_total)) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td style="min-width:110px">{% if m and m.disk_total %}{{ meter("", (m.disk_used * 100 / m.disk_total)) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ badge(s.badge, s.label) }}</td>
+                <td class="muted">{{ frappe.utils.pretty_date(s.last_activity) if s.last_activity else "No activity" }}</td>
+                <td class="num"><a class="btn sm" href="/server?name={{ s.name }}">Manage</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="tbl-foot"><span>CPU, memory and disk appear after you measure a server (on its page). Nothing is estimated.</span></div>
+    {% else %}
+    {{ empty("server", "No servers yet", "Connect your first server over SSH to start deploying applications.", "Add New Server", "/self-host") }}
+    {% endif %}
+</section>
+
+<div class="grid main-side" style="margin-top:16px">
+    <section class="card" data-table data-page-size="8">
+        <div class="card-head"><div><h2>Recent deployments</h2><p>Deployments, upgrades and image builds</p></div><a class="btn sm" href="/deployments">View all</a></div>
+        {% if deployments %}
+        <div class="tbl-bar">
+            <div class="search-box">{{ ic("search", 15) }}<input class="input" data-filter placeholder="Search deployments" aria-label="Search deployments"></div>
+            <select class="select" data-filter-select="1" aria-label="Filter by type">
+                <option value="">All types</option><option>Deploy</option><option>Upgrade</option><option>Image build</option>
+            </select>
+        </div>
+        <div class="tbl-wrap">
+            <table class="tbl">
+                <thead><tr><th data-sort>Target</th><th data-sort>Type</th><th data-sort>Status</th><th data-sort>Started</th></tr></thead>
+                <tbody>
+                {% for d in deployments %}
+                <tr>
+                    <td><span class="cell-main">{{ d.target }}</span><div class="cell-sub">{{ d.server or "" }}</div></td>
+                    <td>{{ d.kind }}</td>
+                    <td>{{ badge(d.badge, d.status) }}</td>
+                    <td class="muted" data-v="{{ d.started }}">{{ frappe.utils.pretty_date(d.started) if d.started else "—" }}</td>
+                </tr>
+                {% endfor %}
+                <tr data-empty-row style="display:none"><td colspan="4" class="muted" style="text-align:center;padding:24px">No matching deployments</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="tbl-foot"><span data-count></span><div class="pager" data-pager></div></div>
+        {% else %}
+        {{ empty("rocket", "No deployments yet", "Deployments, upgrades and image builds show up here once you start one.") }}
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="card-head"><div><h2>Activity</h2><p>Latest events</p></div><a class="btn sm" href="/log">All logs</a></div>
+        {% if activity %}
+        <ul class="timeline">
+            {% for e in activity %}
+            <li>
+                <span class="tl-dot {{ e.tone }}">{{ ic(e.icon, 14) }}</span>
+                <div class="tl-main"><b>{{ e.title }}</b><div class="cell-sub">{{ e.detail }}</div><div class="tl-time">{{ frappe.utils.pretty_date(e.time) }}</div></div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {{ empty("activity", "No activity yet", "Server checks, builds and deployments are listed here.") }}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    var h = new Date().getHours(), el = document.getElementById("greet");
+    if (el) el.textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+})();
+</script>
+{% endblock %}

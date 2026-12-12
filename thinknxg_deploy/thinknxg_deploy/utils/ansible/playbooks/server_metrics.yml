@@ -1,0 +1,16 @@
+# Read-only CPU, memory, disk and uptime snapshot of a server.
+# Prints: THINKNXG_METRICS {"os": ..., "cpu_percent": ..., ...}
+- hosts: all
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Collect resource usage
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../files/server_metrics.py"
+        executable: python3
+      register: metrics
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ metrics.stdout_lines | select('match', '^THINKNXG_METRICS ') | list | last | default('THINKNXG_METRICS {}') }}"

@@ -2,12 +2,13 @@ import frappe
 
 from thinknxg_deploy.thinknxg_deploy.doctype.server.server import Server
 from thinknxg_deploy.thinknxg_deploy.utils import sources
-from thinknxg_deploy.thinknxg_deploy.utils.web import require_login
+from thinknxg_deploy.thinknxg_deploy.utils.web import require_login, ui_context
 
 
 def get_context(context):
 	require_login("/self-host")
 	context.no_cache = 1
+	ui_context(context, "servers", "Add New Server", crumbs=[("Servers", "/servers")])
 	context.public_key = Server._read_local_public_key()
 	context.apps = get_apps()
 	context.user_email = frappe.session.user

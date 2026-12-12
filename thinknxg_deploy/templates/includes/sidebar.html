@@ -1,0 +1,33 @@
+{% from "templates/macros/lucide.html" import ic %}
+<aside class="sidebar" aria-label="Main navigation">
+    <a href="/dashboard" class="sb-brand">
+        <img src="/assets/thinknxg_deploy/images/icon.svg" alt="">
+        <div>
+            <b>thinkNXG Deploy</b>
+            <small>Infrastructure Platform</small>
+        </div>
+    </a>
+
+    <nav class="sb-nav">
+        {% for group, links in (nav_groups or []) %}
+        <div class="sb-group">
+            <div class="sb-label">{{ group }}</div>
+            {% for key, label, icon, url in links %}
+            {% if key != "team" or is_admin %}
+            <a href="{{ url }}" class="sb-link {% if nav == key %}active{% endif %}" data-tip="{{ label }}"
+                {% if nav == key %}aria-current="page"{% endif %}>
+                {{ ic(icon, 18) }}<span class="sb-text">{{ label }}</span>
+            </a>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </nav>
+
+    <div class="sb-foot">
+        <button type="button" class="sb-link sb-toggle" data-sidebar-toggle data-tip="Expand sidebar" aria-label="Collapse or expand sidebar">
+            {{ ic("panel-left", 18) }}<span class="sb-text">Collapse</span>
+        </button>
+    </div>
+</aside>
+<div class="tip" id="tnx-tip" role="tooltip"></div>

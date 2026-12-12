@@ -363,6 +363,66 @@ def run_site_scan(server_name: str, **_ignored):
 		frappe.log_error(title=f"Site scan failed: {server_name}")
 
 
+METRICS_TTL = 60 * 60
+
+
+def _metrics_key(server_name: str) -> str:
+	return f"thinknxg_metrics::{server_name}"
+
+
+@frappe.whitelist()
+def start_metrics(server_name: str) -> dict:
+	"""Measure CPU, memory, disk and uptime of a server over SSH, in the background."""
+	frappe.get_doc("Server", server_name).check_permission("read")
+	frappe.cache.set_value(
+		_metrics_key(server_name),
+		{"status": "Measuring", "started_at": str(frappe.utils.now_datetime())},
+		expires_in_sec=METRICS_TTL,
+	)
+	frappe.enqueue(
+		"thinknxg_deploy.thinknxg_deploy.doctype.server.server.run_metrics",
+		queue="default",
+		timeout=60 * 5,
+		server_name=server_name,
+		job_id=f"thinknxg_metrics::{server_name}",
+		deduplicate=True,
+	)
+	return {"status": "Measuring"}
+
+
+def run_metrics(server_name: str, **_ignored):
+	from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message
+
+	key = _metrics_key(server_name)
+	try:
+		result = run_playbook(
+			server_name=server_name, playbook_path="server_metrics.yml", extra_vars={}, timeout=60 * 4
+		)
+		if result.get("status") != "success":
+			raise Exception(failure_message(result))
+		payload = (extract_marker(result, "THINKNXG_METRICS") or [None])[-1]
+		if not isinstance(payload, dict) or "cpu_percent" not in payload:
+			raise Exception(_("The server returned no measurements."))
+		frappe.cache.set_value(
+			key,
+			{"status": "Done", "measured_at": str(frappe.utils.now_datetime()), "metrics": payload},
+			expires_in_sec=METRICS_TTL,
+		)
+	except Exception as exc:
+		frappe.cache.set_value(
+			key, {"status": "Failed", "error": str(exc)[:1000]}, expires_in_sec=METRICS_TTL
+		)
+
+
+@frappe.whitelist()
+def get_metrics(server_name: str) -> dict:
+	"""Last measurement of a server ("Not Measured" when there is none)."""
+	frappe.get_doc("Server", server_name).check_permission("read")
+	return frappe.cache.get_value(_metrics_key(server_name), use_local_cache=False) or {
+		"status": "Not Measured"
+	}
+
+
 @frappe.whitelist()
 def get_site_scan(server_name: str) -> dict:
 	"""State of the last scan, with one row per site found."""

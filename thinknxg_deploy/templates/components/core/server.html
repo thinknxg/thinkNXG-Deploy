@@ -62,6 +62,12 @@
     </div>
 
 
+    <div class="row wrap" style="margin-bottom:14px" aria-live="polite">
+        <span class="help">Connection</span>
+        <span class="badge" :class="connClass" x-text="connLabel"></span>
+        <span class="help" x-show="connLabel === 'Failed'" x-cloak>Add the public key below to the server, then verify again.</span>
+    </div>
+
     <div class="mb-5">
         <label class="block text-sm font-medium mb-2 text-gray-900">SSH Public Key</label>
         <div class="relative">
@@ -128,7 +134,7 @@
             viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
             <path class="opacity-75" fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 714 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 0 1 4 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
             </path>
         </svg>
         <span x-text="isLoading ? 'Verifying...' : (isVerified ? 'Continue' : 'Verify & Continue')"></span>
@@ -147,6 +153,20 @@
             },
             isLoading: false,
             error: '',
+            get selectedStatus() {
+                const s = this.userServers.find(x => x.name === this.selectedServerName);
+                return s ? s.verify_status : '';
+            },
+            get connLabel() {
+                if (this.isLoading) return 'Pending';
+                if (this.isVerified) return 'Connected';
+                if (this.selectedStatus === 'Failed') return 'Failed';
+                if (['Verifying', 'Preparing'].includes(this.selectedStatus)) return 'Pending';
+                return 'Unverified';
+            },
+            get connClass() {
+                return { 'Connected': 'ok', 'Failed': 'bad', 'Pending': 'info run', 'Unverified': '' }[this.connLabel];
+            },
             isValidIP: false,
             showAdvanced: false,
             selectedServerName: '',

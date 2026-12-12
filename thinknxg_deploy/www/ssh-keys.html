@@ -1,0 +1,35 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty %}
+
+{% block body %}
+<div class="page-head"><div><h1>SSH Keys</h1><p>The key thinkNXG Deploy uses to log in to your servers.</p></div></div>
+
+<div class="grid main-side">
+<section class="card">
+    <div class="card-head"><div><h2>Public key</h2><p>Safe to share. The private key never leaves this deployment manager.</p></div></div>
+    <div class="card-body">
+    {% if public_key %}
+        <div class="copy-field"><pre class="code-block" id="pubkey">{{ public_key }}</pre>
+        <button class="btn sm" data-copy="#pubkey">{{ ic("copy", 14) }} Copy</button></div>
+        <h3 style="margin:20px 0 8px;font-size:13px">Add it to a server</h3>
+        <p class="help">Log in to the server as the SSH user named on the server record and run:</p>
+        <div class="copy-field"><pre class="code-block" id="addcmd">mkdir -p ~/.ssh &amp;&amp; chmod 700 ~/.ssh
+echo '{{ public_key }}' &gt;&gt; ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys</pre><button class="btn sm" data-copy="#addcmd">{{ ic("copy", 14) }} Copy</button></div>
+    {% else %}
+        {{ empty("key-round", "No key found", "This deployment manager has no SSH key yet. Ask an administrator to generate one on the host.") }}
+    {% endif %}
+    </div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Servers</h2></div>
+    {% if servers %}
+    <ul class="timeline">{% for s in servers %}
+        <li><span class="tl-dot {{ 'ok' if s.verify_status in ('Verified', 'Prepared') else 'bad' if s.verify_status == 'Failed' else '' }}">{{ ic("server", 14) }}</span>
+            <div class="tl-main"><a href="/server?name={{ s.name }}"><b>{{ s.server_ip }}</b></a><div class="cell-sub">{{ s.ssh_user }} · {{ s.label }}</div></div></li>
+    {% endfor %}</ul>
+    {% else %}{{ empty("server", "No servers", "Servers you add will be listed here.") }}{% endif %}
+</section>
+</div>
+{% endblock %}

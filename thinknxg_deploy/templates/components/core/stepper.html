@@ -1,15 +1,12 @@
-<div class="flex items-center justify-between mb-12 relative max-w-2xl mx-auto">
-    <!-- Stepper line -->
-    <div class="absolute top-4 left-0 right-0 h-px bg-gray-300 z-0"></div>
-    <div class="absolute top-4 left-0 h-px bg-gray-900 z-0 transition-all duration-500" :style="`width: ${(currentStep - 1) * 33.33}%`"></div>
-
+<div class="pipeline" style="max-width:640px;margin:0 auto 28px" role="list" aria-label="Setup steps">
     <template x-for="i in 4" :key="i">
-        <div class="flex flex-col items-center z-0 bg-white-50 px-2">
-            <div class="w-8 h-8 rounded-full flex items-center justify-center font-medium text-sm transition-all duration-300"
-                 :class="i <= currentStep ? 'bg-gray-900 text-white border border-gray-900' : 'bg-white text-gray-400 border border-gray-300'">
-                <span x-text="i"></span>
-            </div>
-            <span class="mt-2 text-xs font-medium text-gray-400" x-text="stepNames[i-1]"></span>
+        <div class="pipe-step" role="listitem" :class="i < currentStep ? 'done' : (i === currentStep ? 'now' : '')"
+            :aria-current="i === currentStep ? 'step' : null">
+            <span class="pipe-dot">
+                <template x-if="i < currentStep"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></template>
+                <template x-if="i >= currentStep"><span style="font-size:12px" x-text="i"></span></template>
+            </span>
+            <span x-text="stepNames[i-1]"></span>
         </div>
     </template>
 </div>

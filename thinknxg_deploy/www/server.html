@@ -1,0 +1,198 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty, bytes %}
+
+{% block body %}
+{% if not server %}
+<div class="card">{{ empty("server", "Server not found", "It may have been removed, or it belongs to another user.", "Back to servers", "/servers") }}</div>
+{% else %}
+<div class="page-head">
+    <div>
+        <h1>{{ server.server_name or server.server_ip }} {{ badge(server.badge, server.label) }}</h1>
+        <p class="mono">{{ server.ssh_user }}@{{ server.server_ip }}:{{ server.ssh_port }}</p>
+    </div>
+    <div class="actions">
+        {% if can_write %}
+        <button class="btn" id="btn-prepare">{{ ic("shield-check", 16) }} Prepare server</button>
+        <button class="btn" id="btn-scan">{{ ic("search", 16) }} Scan for sites</button>
+        {% endif %}
+        <a class="btn" href="/app/server/{{ server.name }}" target="_blank" rel="noopener">{{ ic("external-link", 16) }} Edit record</a>
+        <a class="btn primary" href="/self-host">{{ ic("plus", 16) }} Deploy app</a>
+    </div>
+</div>
+
+{% if server.verify_status == "Failed" %}
+<div class="notice bad" style="margin-bottom:16px">{{ ic("triangle-alert", 18) }}
+    <div>The last SSH check failed. Add this app's public key to <b>{{ server.ssh_user }}</b> on the server (see <a href="/ssh-keys" style="text-decoration:underline">SSH Keys</a>), then verify again from the <a href="/self-host" style="text-decoration:underline">Add Server wizard</a>.</div>
+</div>
+{% endif %}
+
+<div class="tabs" role="tablist" data-tabs="server-tabs">
+    <button class="on" data-tab="overview" role="tab">Overview</button>
+    <button data-tab="resources" role="tab">Resources</button>
+    <button data-tab="apps" role="tab">Applications <span class="kbd">{{ sites | length }}</span></button>
+    <button data-tab="logs" role="tab">Logs</button>
+</div>
+
+<section data-pane="overview">
+    <div class="grid c2">
+        <div class="card"><div class="card-head"><h2>Connection</h2></div><div class="card-body">
+            <dl class="kv">
+                <dt>Status</dt><dd>{{ badge(server.badge, server.label) }}</dd>
+                <dt>IP address</dt><dd class="mono">{{ server.server_ip }}</dd>
+                <dt>SSH user / port</dt><dd class="mono">{{ server.ssh_user }} / {{ server.ssh_port }}</dd>
+                <dt>Last verified</dt><dd>{{ frappe.utils.pretty_date(server.last_verified_at) if server.last_verified_at else "Never" }}</dd>
+                <dt>Record</dt><dd class="mono">{{ server.name }}</dd>
+            </dl></div></div>
+        <div class="card"><div class="card-head"><h2>Platform</h2></div><div class="card-body">
+            <dl class="kv">
+                <dt>Docker</dt><dd>{% if server.docker_installed %}{{ badge("ok", "Installed") }} <span class="muted">{{ server.docker_version or "" }}</span>{% else %}{{ badge("", "Not installed") }}{% endif %}</dd>
+                <dt>Docker Compose</dt><dd>{% if server.compose_installed %}{{ badge("ok", "Installed") }} <span class="muted">{{ server.compose_version or "" }}</span>{% else %}{{ badge("", "Not installed") }}{% endif %}</dd>
+                <dt>Traefik</dt><dd>{% if server.traefik_deployed %}{{ badge("ok", "Deployed") }} <span class="muted">{{ server.traefik_version or "" }}</span>{% else %}{{ badge("", "Not deployed") }}{% endif %}</dd>
+                <dt>Traefik domain</dt><dd>{{ server.traefik_domain or "—" }}</dd>
+                <dt>Last prepared</dt><dd>{{ frappe.utils.pretty_date(server.last_prepared_at) if server.last_prepared_at else "Never" }}</dd>
+            </dl></div></div>
+    </div>
+</section>
+
+<section data-pane="resources" class="hide">
+    <div class="card">
+        <div class="card-head">
+            <div><h2>Resource monitoring</h2><p id="m-when">Not measured yet. Measurements are taken over SSH when you press Measure.</p></div>
+            <button class="btn accent" id="btn-measure">{{ ic("refresh-cw", 16) }} Measure now</button>
+        </div>
+        <div class="card-body">
+            <div id="m-empty">{{ empty("activity", "No measurement yet", "Press Measure now to read CPU, memory, disk and uptime from the server.") }}</div>
+            <div id="m-data" class="hide">
+                <div class="grid c3" id="m-gauges"></div>
+                <dl class="kv" style="margin-top:18px" id="m-facts"></dl>
+                <h3 style="margin:22px 0 8px;font-size:13px">History (measurements taken from this browser)</h3>
+                <div id="m-hist"></div>
+            </div>
+            <div id="m-err" class="notice bad hide"></div>
+        </div>
+    </div>
+</section>
+
+<section data-pane="apps" class="hide">
+    <div class="card" data-table data-page-size="10">
+        {% if sites %}
+        <div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Application</th><th>Status</th><th>Version</th><th>Last deployed</th></tr></thead>
+            <tbody>
+            {% for s in sites %}
+            <tr><td><a class="cell-main" href="/sites">{{ s.site_url or s.name }}</a><div class="cell-sub">{{ s.bench_name }}</div></td>
+                <td>{{ badge(s.badge, s.status) }}</td><td>{{ s.frappe_version or "—" }}</td>
+                <td class="muted">{{ frappe.utils.pretty_date(s.last_deployed_at) if s.last_deployed_at else "—" }}</td></tr>
+            {% endfor %}
+            </tbody></table></div>
+        {% else %}
+        {{ empty("boxes", "No applications on this server", "Deploy a site here from the wizard.", "Deploy app", "/self-host") }}
+        {% endif %}
+    </div>
+</section>
+
+<section data-pane="logs" class="hide">
+    <div class="card">
+        {% if logs %}
+        <div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Operation</th><th>Result</th><th>Exit code</th><th>When</th></tr></thead>
+            <tbody>
+            {% for l in logs %}
+            <tr><td><span class="cell-main">{{ l.operation }}</span><div class="cell-sub">{{ l.site_name or "" }}</div></td>
+                <td>{{ badge("ok" if l.status == "Success" else "bad" if l.status in ("Failed", "Unreachable") else "info", l.status) }}</td>
+                <td class="mono">{{ l.rc if l.rc is not none else "—" }}</td>
+                <td class="muted">{{ frappe.utils.pretty_date(l.executed_on) }}</td></tr>
+            {% endfor %}
+            </tbody></table></div>
+        <div class="tbl-foot"><span>Latest 15 runs</span><a class="btn sm" href="/log">Open all logs</a></div>
+        {% else %}
+        {{ empty("terminal", "No logs yet", "Playbook runs against this server are recorded here.") }}
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block script %}
+{% if server %}
+<script>
+(function () {
+    var SERVER = {{ server.name | tojson }};
+    var M = "/api/method/thinknxg_deploy.thinknxg_deploy.doctype.server.server.";
+    var $ = function (s) { return document.querySelector(s); };
+
+    /* tabs */
+    var tabs = document.querySelector('[data-tabs]');
+    function show(name) {
+        tabs.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === name); });
+        document.querySelectorAll("[data-pane]").forEach(function (p) { p.classList.toggle("hide", p.dataset.pane !== name); });
+        history.replaceState(null, "", "#" + name);
+    }
+    tabs.addEventListener("click", function (e) { var b = e.target.closest("[data-tab]"); if (b) show(b.dataset.tab); });
+    if (location.hash) show(location.hash.slice(1));
+
+    /* helpers */
+    function gb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB"; }
+    function up(s) { var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600); return d ? d + " d " + h + " h" : h + " h " + Math.floor(s % 3600 / 60) + " min"; }
+    function gauge(label, pct, sub) {
+        var r = 36, c = 2 * Math.PI * r, col = pct >= 90 ? "#ef4444" : pct >= 75 ? "#f59e0b" : "var(--accent)";
+        return '<div class="card" style="padding:16px;display:flex;gap:16px;align-items:center"><svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="' + label + " " + pct + '%">' +
+            '<circle cx="44" cy="44" r="' + r + '" fill="none" stroke="var(--neutral-soft)" stroke-width="9"/>' +
+            '<circle cx="44" cy="44" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (c * pct / 100) + " " + c + '" transform="rotate(-90 44 44)"/>' +
+            '<text x="44" y="49" text-anchor="middle" font-size="16" font-weight="650" fill="var(--text)">' + Math.round(pct) + '%</text></svg>' +
+            '<div><b>' + label + '</b><div class="cell-sub">' + sub + "</div></div></div>";
+    }
+    function spark(points) {
+        if (points.length < 2) return '<p class="help">Take at least two measurements to see a trend. Nothing is estimated between them.</p>';
+        var w = 560, h = 70, step = w / (points.length - 1);
+        var path = points.map(function (v, i) { return (i ? "L" : "M") + (i * step).toFixed(1) + " " + (h - v / 100 * (h - 6) - 3).toFixed(1); }).join(" ");
+        return '<svg viewBox="0 0 ' + w + " " + h + '" width="100%" height="' + h + '" preserveAspectRatio="none"><path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+    }
+    function hist() { try { return JSON.parse(localStorage.getItem("tnx-metrics-" + SERVER) || "[]"); } catch (e) { return []; } }
+    function render(state) {
+        var m = state.metrics;
+        $("#m-empty").classList.add("hide"); $("#m-err").classList.add("hide"); $("#m-data").classList.remove("hide");
+        var memPct = m.mem_total ? m.mem_used * 100 / m.mem_total : 0, diskPct = m.disk_total ? m.disk_used * 100 / m.disk_total : 0;
+        $("#m-gauges").innerHTML = gauge("CPU", m.cpu_percent || 0, (m.cores || "?") + " cores · load " + (m.load || []).map(function (x) { return x.toFixed(2); }).join(" ")) +
+            gauge("Memory", memPct, gb(m.mem_used) + " of " + gb(m.mem_total)) + gauge("Disk (/)", diskPct, gb(m.disk_used) + " of " + gb(m.disk_total));
+        $("#m-facts").innerHTML = "<dt>Operating system</dt><dd>" + m.os + "</dd><dt>Kernel</dt><dd class='mono'>" + m.kernel + "</dd><dt>Uptime</dt><dd>" + up(m.uptime_seconds) + "</dd>";
+        $("#m-when").textContent = "Measured " + (window.tnxAgo ? window.tnxAgo(state.measured_at) : state.measured_at) + " over SSH.";
+        var key = "tnx-metrics-" + SERVER, h = hist();
+        if (!h.length || h[h.length - 1].t !== state.measured_at) { h.push({ t: state.measured_at, cpu: m.cpu_percent || 0 }); h = h.slice(-30); try { localStorage.setItem(key, JSON.stringify(h)); } catch (e) { } }
+        $("#m-hist").innerHTML = spark(h.map(function (x) { return x.cpu; })) + '<p class="help">CPU % at each measurement.</p>';
+    }
+    function fail(msg) { var e = $("#m-err"); e.textContent = msg; e.classList.remove("hide"); }
+    async function poll(n) {
+        var r = (await frappe_call(M + "get_metrics", { server_name: SERVER })).message || {};
+        if (r.status === "Done") { render(r); $("#btn-measure").disabled = false; }
+        else if (r.status === "Failed") { fail(r.error || "Measurement failed."); $("#btn-measure").disabled = false; }
+        else if (n > 60) { fail("Timed out waiting for the server."); $("#btn-measure").disabled = false; }
+        else setTimeout(function () { poll(n + 1); }, 2500);
+        return r;
+    }
+    $("#btn-measure").addEventListener("click", async function () {
+        this.disabled = true; $("#m-err").classList.add("hide");
+        $("#m-when").textContent = "Measuring…";
+        await frappe_call(M + "start_metrics", { server_name: SERVER });
+        poll(0);
+    });
+    frappe_call(M + "get_metrics", { server_name: SERVER }).then(function (r) { if (r.message && r.message.status === "Done") render(r.message); });
+
+    var prep = $("#btn-prepare");
+    if (prep) prep.addEventListener("click", async function () {
+        if (!confirm("Install or update Docker and Compose on this server? Existing containers are not touched.")) return;
+        this.disabled = true; toast("Preparing server…", { type: "info" });
+        try { var r = (await frappe_call(M + "prepare_server", { server_name: SERVER })).message || {}; toast(r.message || "Done", { type: r.status === "error" ? "danger" : "success" }); }
+        finally { this.disabled = false; }
+    });
+    var scan = $("#btn-scan");
+    if (scan) scan.addEventListener("click", async function () {
+        this.disabled = true;
+        try { await frappe_call(M + "start_site_scan", { server_name: SERVER }); toast("Scan started. Results appear under Imported Sites.", { type: "success" }); }
+        finally { this.disabled = false; }
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

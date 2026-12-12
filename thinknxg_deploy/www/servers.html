@@ -1,0 +1,44 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty %}
+
+{% block body %}
+<div class="page-head">
+    <div><h1>Servers</h1><p>Machines that thinkNXG Deploy manages over SSH.</p></div>
+    <div class="actions"><a class="btn primary" href="/self-host">{{ ic("plus", 16) }} Add New Server</a></div>
+</div>
+
+<section class="card" data-table data-page-size="12">
+    {% if servers %}
+    <div class="tbl-bar">
+        <div class="search-box">{{ ic("search", 15) }}<input class="input" data-filter placeholder="Search servers" aria-label="Search servers"></div>
+        <select class="select" data-filter-select="4" aria-label="Filter by status">
+            <option value="">All statuses</option><option>Connected</option><option>Failed</option><option>Pending</option><option>Unverified</option>
+        </select>
+    </div>
+    <div class="tbl-wrap">
+        <table class="tbl">
+            <thead><tr><th data-sort>Server</th><th data-sort>IP address</th><th data-sort>SSH</th><th data-sort>Apps</th><th data-sort>Status</th><th data-sort>Docker</th><th data-sort>Last activity</th><th></th></tr></thead>
+            <tbody>
+            {% for s in servers %}
+            <tr>
+                <td><a class="cell-main" href="/server?name={{ s.name }}">{{ s.server_name or s.name }}</a><div class="cell-sub">{{ s.name }}</div></td>
+                <td class="mono">{{ s.server_ip }}</td>
+                <td class="mono muted">{{ s.ssh_user }}@:{{ s.ssh_port }}</td>
+                <td class="num">{{ s.sites }}</td>
+                <td data-v="{{ s.label }}">{{ badge(s.badge, s.label) }}</td>
+                <td class="muted">{{ s.docker_version if s.docker_installed else "Not installed" }}</td>
+                <td class="muted" data-v="{{ s.last_activity or '' }}">{{ frappe.utils.pretty_date(s.last_activity) if s.last_activity else "No activity" }}</td>
+                <td class="num"><a class="btn sm" href="/server?name={{ s.name }}">Manage</a></td>
+            </tr>
+            {% endfor %}
+            <tr data-empty-row style="display:none"><td colspan="8" class="muted" style="text-align:center;padding:24px">No matching servers</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="tbl-foot"><span data-count></span><div class="pager" data-pager></div></div>
+    {% else %}
+    {{ empty("server", "No servers yet", "Add a server to start deploying applications.", "Add New Server", "/self-host") }}
+    {% endif %}
+</section>
+{% endblock %}

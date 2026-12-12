@@ -1,0 +1,42 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty %}
+
+{% block body %}
+<div class="page-head">
+    <div><h1>System Health</h1><p>State recorded at the last server check. Open a server to take a live measurement.</p></div>
+</div>
+
+{% if servers %}
+<div class="stack">
+{% for s in servers %}
+<section class="card">
+    <div class="card-head">
+        <div><h2><a href="/server?name={{ s.name }}">{{ s.server_name or s.server_ip }}</a></h2><p class="mono">{{ s.server_ip }}</p></div>
+        {{ badge(s.badge, s.label) }}
+    </div>
+    <div class="card-body">
+        <div class="grid c4">
+            {% for label, ok, ver in (("SSH connection", s.verify_status in ("Verified", "Prepared"), ""), ("Docker", s.docker_installed, s.docker_version), ("Docker Compose", s.compose_installed, s.compose_version), ("Traefik proxy", s.traefik_deployed, s.traefik_version)) %}
+            <div class="row"><span class="tl-dot {{ 'ok' if ok else 'bad' if label == 'SSH connection' else '' }}">{{ ic("circle-check" if ok else "circle-x", 14) }}</span>
+                <div><b>{{ label }}</b><div class="cell-sub">{{ (ver or "Healthy") if ok else ("Check failed" if label == "SSH connection" else "Not installed") }}</div></div></div>
+            {% endfor %}
+        </div>
+        {% set site_list = sites | selectattr("server_name", "equalto", s.name) | list %}
+        {% if site_list %}
+        <div class="tbl-wrap" style="margin-top:16px"><table class="tbl">
+            <thead><tr><th>Application</th><th>Status</th><th>Updates</th><th>Last backup</th></tr></thead>
+            <tbody>{% for a in site_list %}
+            <tr><td class="cell-main">{{ a.site_url or a.name }}</td><td>{{ badge(a.badge, a.status) }}</td>
+                <td>{{ badge("info", "Available") if a.updates_available else badge("ok", "Up to date") }}</td>
+                <td class="muted">{{ frappe.utils.pretty_date(a.last_backup_at) if a.last_backup_at else "Never" }}</td></tr>
+            {% endfor %}</tbody></table></div>
+        {% endif %}
+    </div>
+</section>
+{% endfor %}
+</div>
+{% else %}
+<div class="card">{{ empty("heart-pulse", "Nothing to monitor yet", "Add a server to see its health here.", "Add New Server", "/self-host") }}</div>
+{% endif %}
+{% endblock %}

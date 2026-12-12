@@ -1,0 +1,44 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+
+{% block body %}
+<div class="page-head"><div><h1>Settings</h1><p>Your account and display preferences.</p></div></div>
+
+<div class="grid c2">
+<section class="card"><div class="card-head"><h2>Appearance</h2></div><div class="card-body stack">
+    <p class="help" style="margin:0">Choose how thinkNXG Deploy looks. The choice is saved in this browser.</p>
+    <div class="seg" style="align-self:flex-start">
+        <button type="button" data-theme-set="light">{{ ic("sun", 14) }} Light</button>
+        <button type="button" data-theme-set="dark">{{ ic("moon", 14) }} Dark</button>
+        <button type="button" data-theme-set="system">{{ ic("monitor", 14) }} System</button>
+    </div>
+</div></section>
+
+<section class="card"><div class="card-head"><h2>Account</h2></div><div class="card-body">
+    <dl class="kv">
+        <dt>Name</dt><dd>{{ full_name }}</dd>
+        <dt>Email</dt><dd>{{ user_email }}</dd>
+        <dt>Roles</dt><dd>{{ roles | join(", ") or "—" }}</dd>
+    </dl>
+    <div class="actions" style="margin-top:14px">
+        <a class="btn" href="/app/user/{{ user_email }}" target="_blank" rel="noopener">{{ ic("user", 14) }} Edit profile</a>
+        <a class="btn" href="/logout">{{ ic("log-out", 14) }} Log out</a>
+    </div>
+</div></section>
+
+{% if is_admin %}
+<section class="card"><div class="card-head"><h2>Administration</h2></div><div class="card-body stack">
+    <p class="help" style="margin:0">Visible to System Managers.</p>
+    <div class="actions">
+        <a class="btn" href="/app/user" target="_blank" rel="noopener">{{ ic("users", 14) }} Team &amp; users</a>
+        <a class="btn" href="/app/app-catalog-source" target="_blank" rel="noopener">{{ ic("package", 14) }} App catalog</a>
+        <a class="btn" href="/app/ansible-log" target="_blank" rel="noopener">{{ ic("terminal", 14) }} Ansible logs</a>
+    </div>
+</div></section>
+{% endif %}
+
+<section class="card"><div class="card-head"><h2>Keyboard shortcuts</h2></div><div class="card-body">
+    <dl class="kv"><dt><span class="kbd">Ctrl</span> <span class="kbd">K</span></dt><dd>Open search</dd><dt><span class="kbd">/</span></dt><dd>Open search</dd><dt><span class="kbd">Esc</span></dt><dd>Close menus and panels</dd></dl>
+</div></section>
+</div>
+{% endblock %}

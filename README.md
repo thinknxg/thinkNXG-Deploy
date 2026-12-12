@@ -184,6 +184,25 @@ These values come from the thinkNXG_docker v16 setup and can be changed per `App
 - All API endpoints require a logged-in user and check document permissions; running arbitrary playbooks is no longer exposed as an API.
 - Existing plaintext tokens are moved to encrypted storage by a patch.
 
+## Dashboard and navigation
+
+The portal is a responsive dashboard with a collapsible sidebar, a top bar (breadcrumbs, search, notifications, docs, theme switcher, profile menu) and light, dark and system themes. Search opens with `Ctrl K` (or `/`).
+
+| Page | What it shows |
+| --- | --- |
+| `/dashboard` | Server, application and deployment counts, infrastructure overview, recent deployments (search, filter, sort, pagination) and an activity feed |
+| `/servers`, `/server?name=…` | Servers with SSH status; a server page with overview, resources, applications and logs; prepare and scan actions |
+| `/sites` | Applications as a table or cards, with a detail drawer (health, apps and versions, domain, deployment history, logs) and the upgrade controls |
+| `/domains` | Domains of deployed applications, SSL state, an on-demand DNS check, and setup guidance |
+| `/deployments` | Deploys, upgrades and image builds with their state; `?view=history` for the full history |
+| `/health` | Docker, Compose and Traefik state per server and the state of its applications |
+| `/log` | Activity logs with a terminal-style output viewer |
+| `/ssh-keys`, `/settings` | The public key with copy-and-paste instructions; account, theme and (for System Managers) administration links |
+
+Every figure comes from the records the app keeps. CPU, memory, disk and uptime are read over SSH only when you press **Measure now** on a server page (the `server_metrics.yml` playbook is read-only); until then those fields show a dash. The history chart plots measurements taken from your browser and does not interpolate between them. Rollback is offered only where it exists: an upgrade can roll back automatically on failure.
+
+The design system lives in `public/css/ui.css` (tokens, components, dark theme) and `public/js/ui.js` (shell behaviour, no dependencies). Icons are an inline Lucide subset in `templates/macros/lucide.html`.
+
 ## Development
 
 ```bash

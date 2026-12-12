@@ -1,0 +1,56 @@
+{% extends "templates/layout.html" %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty %}
+
+{% block body %}
+<div class="page-head">
+    <div><h1>Domains</h1><p>Domains of your deployed applications.</p></div>
+    <div class="actions"><a class="btn primary" href="/self-host">{{ ic("plus", 16) }} New application</a></div>
+</div>
+
+<div class="grid main-side">
+<section class="card" data-table data-page-size="12">
+    {% if domains %}
+    <div class="tbl-bar"><div class="search-box">{{ ic("search", 15) }}<input class="input" data-filter placeholder="Search domains" aria-label="Search domains"></div></div>
+    <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th data-sort>Domain</th><th data-sort>Points to</th><th data-sort>SSL</th><th data-sort>App status</th><th>DNS</th></tr></thead>
+        <tbody>
+        {% for d in domains %}
+        <tr>
+            <td><a class="cell-main" href="https://{{ d.domain }}" target="_blank" rel="noopener">{{ d.domain }}</a><div class="cell-sub">{{ d.site }}</div></td>
+            <td class="mono">{{ d.ip or "—" }}</td>
+            <td data-v="{{ 'On' if d.ssl else 'Off' }}">{{ badge("ok", "HTTPS") if d.ssl else badge("warn", "No SSL") }}</td>
+            <td>{{ badge(d.badge, d.status) }}</td>
+            <td>{% if d.ip %}<button class="btn sm" data-dns="{{ d.domain }}" data-ip="{{ d.ip }}">Check DNS</button><span class="help" data-dns-out></span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        <tr data-empty-row style="display:none"><td colspan="5" class="muted" style="text-align:center;padding:24px">No matching domains</td></tr>
+        </tbody>
+    </table></div>
+    <div class="tbl-foot"><span data-count></span><div class="pager" data-pager></div></div>
+    {% else %}
+    {{ empty("globe", "No domains yet", "A domain is added when you deploy an application.", "Deploy an application", "/self-host") }}
+    {% endif %}
+</section>
+
+<aside class="card"><div class="card-head"><h2>Domain and SSL setup</h2></div><div class="card-body stack">
+    <div><b>1. Point DNS</b><p class="help">Create an <span class="mono">A</span> record for the domain that points to the server IP shown in the table.</p></div>
+    <div><b>2. Wait for propagation</b><p class="help">Use <i>Check DNS</i>. It resolves the domain from this deployment manager.</p></div>
+    <div><b>3. HTTPS</b><p class="help">When SSL is enabled for an application, certificates are requested through Traefik once the domain resolves to the server.</p></div>
+</div></aside>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+document.addEventListener("click", async function (e) {
+    var b = e.target.closest("[data-dns]"); if (!b) return;
+    var out = b.parentNode.querySelector("[data-dns-out]"); b.disabled = true; out.textContent = " Checking…";
+    try {
+        var r = (await frappe_call("/api/method/thinknxg_deploy.api.check_domain_resolves_to_ip", { domain: b.dataset.dns, expected_ip: b.dataset.ip })).message || {};
+        out.style.color = r.success ? "var(--ok)" : "var(--bad)";
+        out.textContent = " " + (r.success ? "Resolves to " + b.dataset.ip : (r.message || "Does not resolve to this server") + (r.resolved_ips && r.resolved_ips.length ? " (" + r.resolved_ips.join(", ") + ")" : ""));
+    } finally { b.disabled = false; }
+});
+</script>
+{% endblock %}

@@ -1,25 +1,36 @@
+{% from "templates/macros/lucide.html" import ic %}
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{_("thinkNXG")}}</title>
+    <title>{% if page_title %}{{ page_title }} · {% endif %}{{ _("thinkNXG Deploy") }}</title>
 
-    <!-- meta -->
-	<meta name="author" content="thinkNXG">
-	{% if metatags %}
-		{% for name, content in metatags.items() %}
-			<meta name="{{ name }}" content="{{ content }}">
-		{% endfor %}
-	{% else %}
-		<meta name="description" content="thinkNXG &amp; thinkNXG ERP Deployment Manager">
-	{% endif %}
-
+    <meta name="author" content="thinkNXG">
+    {% if metatags %}
+        {% for name, content in metatags.items() %}
+            <meta name="{{ name }}" content="{{ content }}">
+        {% endfor %}
+    {% else %}
+        <meta name="description" content="thinkNXG &amp; thinkNXG ERP Deployment Manager">
+    {% endif %}
 
     <link rel="icon" type="image/png" href="/assets/thinknxg_deploy/images/favicon.png">
     <link rel="stylesheet" href="/assets/thinknxg_deploy/css/tailwind.css">
+    <link rel="stylesheet" href="/assets/thinknxg_deploy/css/ui.css?v=2">
 
+    <script>
+        /* Apply the saved theme and sidebar state before first paint (no flash). */
+        (function () {
+            try {
+                var t = localStorage.getItem("tnx-theme") || "system";
+                var dark = t === "dark" || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+                document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+                if (localStorage.getItem("tnx-sidebar") === "collapsed") document.documentElement.setAttribute("data-sidebar", "collapsed");
+            } catch (e) { }
+        })();
+    </script>
 
     <!-- https://alpinejs.dev/start-here -->
     <script src="/assets/thinknxg_deploy/js/vendor/alpinejs/plugins/persist.js"></script>
@@ -31,49 +42,40 @@
     {% block head %} {% endblock %}
 </head>
 
+<body class="tnx" x-data dir="auto">
+
 {% include "templates/includes/toast-state.html" %}
 {% include "templates/includes/frappe-call-script.html" %}
 
-
-
-
 <script src="/assets/thinknxg_deploy/js/utils/synced-query-params.js"></script>
-<script >
-    // Initialize with options
-    const querySync = new QuerySync({
-        defaultValues: { page: 1 }
-    });
-
-    // Access the proxy state object
+<script>
+    const querySync = new QuerySync({ defaultValues: { page: 1 } });
     const { state } = querySync;
-
     window.query_state = state;
-
 </script>
-<!-- Alpine specific style -->
-<style>
-    /* Alpine specific style */
-    [x-cloak] {
-        display: none !important;
-    }
-</style>
+<style>[x-cloak] { display: none !important; }</style>
 
-<body x-data dir="auto">
-    {% include "templates/includes/header.html" %}
+<div class="shell">
+    {% include "templates/includes/sidebar.html" %}
+    <div class="nav-scrim" data-nav-close></div>
 
-    <main class="relative" x-data="toaster">
-        <div class="max-w-5xl mx-auto px-6 md:px-10 ">
+    <div class="main">
+        {% include "templates/includes/header.html" %}
 
+        <main class="content" x-data="toaster">
             {% block body %} {% endblock %}
-        </div>
-        <div>
-            {% block uncontained_body %}{% endblock %}
+            <div>
+                {% block uncontained_body %}{% endblock %}
+            </div>
+            {% include "templates/includes/toast-teleport.html" %}
+        </main>
 
-        </div>
-        {% include "templates/includes/toast-teleport.html" %}
-    </main>
+        {% include "templates/includes/footer.html" %}
+    </div>
+</div>
 
-    {% include "templates/includes/footer.html" %}
-</body>
+{% include "templates/includes/palette.html" %}
+<script src="/assets/thinknxg_deploy/js/ui.js?v=2"></script>
 {% block script %} {% endblock %}
+</body>
 </html>

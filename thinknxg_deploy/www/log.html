@@ -1,41 +1,83 @@
 {% extends "templates/layout.html" %}
-
-{% block page_title %}Ansible Logs{% endblock %}
+{% from "templates/macros/lucide.html" import ic %}
+{% from "templates/macros/ui.html" import badge, empty %}
 
 {% block body %}
-<div class="mx-auto max-w-2xl px-4 py-16">
-    <div class="text-center">
-        <!-- Icon -->
-        <div class="mx-auto w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mb-6">
-            <svg class="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                </path>
-            </svg>
+<div class="page-head">
+    <div><h1>Activity Logs</h1><p>Every playbook run triggered from your account.</p></div>
+    <div class="actions">
+        <div class="seg" role="group" aria-label="Filter by result">
+            {% for label, val in (("All", ""), ("Success", "Success"), ("Failed", "Failed"), ("Running", "Running")) %}
+            <a href="/log{% if val %}?status={{ val }}{% endif %}"><button type="button" class="{{ 'on' if status == val }}">{{ label }}</button></a>
+            {% endfor %}
         </div>
-
-        <!-- Title -->
-        <h1 class="text-3xl font-bold text-gray-900 mb-3">
-            Ansible Logs
-        </h1>
-
-        <!-- Message -->
-        <p class="text-lg text-gray-600 mb-2">
-            Coming Soon
-        </p>
-        <p class="text-sm text-gray-500 mb-8">
-            This feature is currently under development and will be available soon.
-        </p>
-
-        <!-- Action Button -->
-        <a href="/"
-            class="inline-flex items-center gap-2 px-6 py-3 bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors duration-200">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18">
-                </path>
-            </svg>
-            Back to Dashboard
-        </a>
     </div>
 </div>
+
+<section class="card">
+    {% if logs %}
+    <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Operation</th><th>Server</th><th>Site</th><th>Result</th><th>Exit code</th><th>When</th><th></th></tr></thead>
+        <tbody>
+        {% for l in logs %}
+        <tr>
+            <td class="cell-main">{{ l.operation }}</td>
+            <td class="muted">{{ l.server_name or "—" }}</td>
+            <td class="muted">{{ l.site_name or l.bench_name or "—" }}</td>
+            <td>{{ badge("ok" if l.status == "Success" else "bad" if l.status in ("Failed", "Unreachable") else "info run", l.status) }}</td>
+            <td class="mono">{{ l.rc if l.rc is not none else "—" }}</td>
+            <td class="muted" title="{{ l.executed_on }}">{{ frappe.utils.pretty_date(l.executed_on) }}</td>
+            <td class="num"><button class="btn sm" data-log="{{ l.name }}">{{ ic("terminal", 14) }} Output</button></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    <div class="tbl-foot">
+        <span>{{ total }} run{{ "" if total == 1 else "s" }} · page {{ page }} of {{ pages }}</span>
+        <div class="pager">
+            <a class="btn sm {{ 'hide' if page <= 1 }}" href="/log?page={{ page - 1 }}{% if status %}&status={{ status }}{% endif %}">Previous</a>
+            <a class="btn sm {{ 'hide' if page >= pages }}" href="/log?page={{ page + 1 }}{% if status %}&status={{ status }}{% endif %}">Next</a>
+        </div>
+    </div>
+    {% else %}
+    {{ empty("activity", "No logs yet", "Runs appear here after you verify a server or deploy an application.") }}
+    {% endif %}
+</section>
+
+<div class="drawer-back" id="log-drawer" role="dialog" aria-modal="true" aria-label="Log output">
+    <aside class="drawer">
+        <div class="drawer-head"><div><b id="dl-title"></b><div class="cell-sub" id="dl-sub"></div></div>
+            <div class="actions"><button class="btn sm" id="dl-copy">{{ ic("copy", 14) }} Copy</button>
+            <button class="icon-btn" data-drawer-close aria-label="Close">{{ ic("x", 18) }}</button></div></div>
+        <div class="drawer-body">
+            <div class="terminal"><div class="term-head"><i></i><i></i><i></i><span>output</span></div><div class="term-body" id="dl-body"></div></div>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block script %}
+<script type="application/json" id="log-data">{{ logs_json | tojson }}</script>
+<script>
+(function () {
+    var data = JSON.parse(document.getElementById("log-data").textContent), cur = "";
+    function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+    function lines(text, cls) {
+        return text.split("\n").filter(function (l) { return l.length; }).map(function (l) {
+            var c = cls || (/\b(fatal|error|failed)\b/i.test(l) ? "bad" : /^\s*(ok|changed):/i.test(l) ? "ok" : /^(TASK|PLAY)/.test(l) ? "cmd" : "");
+            return '<div class="term-line ' + c + '">' + esc(l) + "</div>";
+        }).join("");
+    }
+    document.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-log]"); if (!b) return;
+        var d = data.find(function (x) { return x.name === b.dataset.log; }); if (!d) return;
+        document.getElementById("dl-title").textContent = d.title;
+        document.getElementById("dl-sub").textContent = d.status + " · " + d.when;
+        cur = d.stdout + (d.stderr ? "\n" + d.stderr : "");
+        document.getElementById("dl-body").innerHTML = (lines(d.stdout) + lines(d.stderr, "bad")) || '<div class="term-line dim">No output was recorded for this run.</div>';
+        document.getElementById("log-drawer").classList.add("open");
+    });
+    document.getElementById("dl-copy").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText(cur).then(function () { toast("Copied", { type: "success" }); }); });
+})();
+</script>
 {% endblock %}

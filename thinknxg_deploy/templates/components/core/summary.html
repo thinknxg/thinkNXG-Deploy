@@ -1,7 +1,17 @@
-<div x-show="$store.installer.currentStep === 4" class="animate-fade-in" x-data="summarySetup()" x-init="init()">
-    <h2 class="text-xl font-semibold mb-6 text-gray-900">Summary</h2>
+<div x-show="$store.installer.currentStep === 4" class="animate-fade-in" x-data="summarySetup()">
+    <h2 class="text-xl font-semibold mb-6 text-gray-900">Review &amp; deploy</h2>
 
     <div x-show="!deploying && !deployComplete">
+        <div x-show="failed" x-cloak class="notice bad" style="margin-bottom:16px">
+            <div><b x-text="deploymentStatus"></b>
+                <div class="help" style="color:inherit;opacity:.85">Review the log below, fix the cause, then press Deploy to try again.</div></div>
+        </div>
+        <div x-show="failed && logLines.length" x-cloak class="terminal" style="margin-bottom:16px">
+            <div class="term-head"><i></i><i></i><i></i><span>deployment log</span></div>
+            <div class="term-body" style="max-height:220px">
+                <template x-for="(l, i) in logLines" :key="i"><div class="term-line" :class="l.c"><span class="ts" x-text="l.t"></span><span x-text="l.m"></span></div></template>
+            </div>
+        </div>
         <div class="bg-white border border-gray-300 rounded-md p-6 mb-6">
             <h3 class="text-sm font-semibold text-gray-900 mb-4">Verified</h3>
 
@@ -58,61 +68,36 @@
         </div>
     </div>
 
-    <div x-show="deploying" class="text-center py-8">
-        <div class="inline-block w-12 h-12 border-2 border-gray-300 border-t-gray-900 rounded-full animate-spin mb-4">
+    <div x-show="deploying" x-cloak>
+        <div class="row between wrap" style="margin-bottom:18px">
+            <div>
+                <h3 style="font-size:17px;font-weight:650">Deploying</h3>
+                <p class="help" style="margin:2px 0 0" x-text="deploymentStatus"></p>
+            </div>
+            <span class="badge info run" x-text="stageLabel"></span>
         </div>
-        <h3 class="text-lg font-semibold mb-2 text-gray-900">Deploying</h3>
-        <p class="text-gray-400 text-sm mb-8" x-text="deploymentStatus"></p>
 
-        <div class="max-w-64 mx-auto">
-            <div class="flex items-start gap-3 mb-3">
-                <div class="flex flex-col items-center">
-                    <div class="w-4 h-4 rounded-full shrink-0 bg-gray-400"
-                        :class="{'bg-gray-900': deployStep > 1, 'animate-blink': deployStep === 1, 'bg-gray-300': deployStep < 1}">
-                    </div>
-                    <div class="w-0.5 h-8" :class="deployStep > 1 ? 'bg-gray-900' : 'bg-gray-300'"></div>
+        <div class="pipeline" aria-label="Deployment progress" style="margin-bottom:20px">
+            <template x-for="(label, i) in ['Preparing server', 'Building image', 'Creating site', 'Preparing deployment', 'Deploying site']" :key="i">
+                <div class="pipe-step" :class="deployStep > i + 1 ? 'done' : (deployStep === i + 1 ? 'now' : '')">
+                    <span class="pipe-dot"><template x-if="deployStep > i + 1">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></template>
+                        <template x-if="deployStep <= i + 1"><span style="font-size:11px" x-text="i + 1"></span></template></span>
+                    <span x-text="label"></span>
                 </div>
-                <span class="text-sm -mt-0.5" :class="deployStep >= 1 ? 'text-gray-900' : 'text-gray-400'">Preparing
-                    server</span>
-            </div>
-            <div class="flex items-start gap-3 mb-3">
-                <div class="flex flex-col items-center">
-                    <div class="w-4 h-4 rounded-full shrink-0 bg-gray-400"
-                        :class="{'bg-gray-900': deployStep > 2, 'animate-blink': deployStep === 2, 'bg-gray-300': deployStep < 2}">
-                    </div>
-                    <div class="w-0.5 h-8" :class="deployStep > 2 ? 'bg-gray-900' : 'bg-gray-300'"></div>
-                </div>
-                <span class="text-sm -mt-0.5" :class="deployStep >= 2 ? 'text-gray-900' : 'text-gray-400'">Building
-                    custom image</span>
-            </div>
-            <div class="flex items-start gap-3 mb-3">
-                <div class="flex flex-col items-center">
-                    <div class="w-4 h-4 rounded-full shrink-0 bg-gray-400"
-                        :class="{'bg-gray-900': deployStep > 3, 'animate-blink': deployStep === 3, 'bg-gray-300': deployStep < 3}">
-                    </div>
-                    <div class="w-0.5 h-8" :class="deployStep > 3 ? 'bg-gray-900' : 'bg-gray-300'"></div>
-                </div>
-                <span class="text-sm -mt-0.5" :class="deployStep >= 3 ? 'text-gray-900' : 'text-gray-400'">Creating
-                    site</span>
-            </div>
-            <div class="flex items-start gap-3 mb-3">
-                <div class="flex flex-col items-center">
-                    <div class="w-4 h-4 rounded-full shrink-0 bg-gray-400"
-                        :class="{'bg-gray-900': deployStep > 4, 'animate-blink': deployStep === 4, 'bg-gray-300': deployStep < 4}">
-                    </div>
-                    <div class="w-0.5 h-8" :class="deployStep > 4 ? 'bg-gray-900' : 'bg-gray-300'"></div>
-                </div>
-                <span class="text-sm -mt-0.5" :class="deployStep >= 4 ? 'text-gray-900' : 'text-gray-400'">Preparing
-                    deployment</span>
-            </div>
-            <div class="flex items-start gap-3">
-                <div class="w-4 h-4 rounded-full shrink-0 bg-gray-400"
-                    :class="{'bg-gray-900': deployStep > 5, 'animate-blink': deployStep === 5, 'bg-gray-300': deployStep < 5}">
-                </div>
-                <span class="text-sm -mt-0.5" :class="deployStep >= 5 ? 'text-gray-900' : 'text-gray-400'">Deploying
-                    site</span>
+            </template>
+        </div>
+
+        <div class="terminal">
+            <div class="term-head"><i></i><i></i><i></i><span>live log</span></div>
+            <div class="term-body" x-ref="termBody">
+                <template x-for="(l, i) in logLines" :key="i">
+                    <div class="term-line" :class="l.c"><span class="ts" x-text="l.t"></span><span x-text="l.m"></span></div>
+                </template>
+                <div class="term-line dim"><span class="ts"></span><span>▍</span></div>
             </div>
         </div>
+        <p class="help" style="margin-top:10px">Image builds can take several minutes. You can leave this page: the deployment continues on the server and resumes here when you return.</p>
     </div>
 
     <div x-show="deployComplete" class="text-center py-8">
@@ -171,11 +156,19 @@
             deployComplete: false,
             deploymentStatus: 'Initializing deployment...',
             deployStep: 0,
+            logLines: [],
+            get failed() { return !this.deploying && !this.deployComplete && /failed/i.test(this.deploymentStatus); },
+            get stageLabel() { return ['Queued', 'Preparing', 'Building', 'Creating', 'Preparing', 'Deploying'][this.deployStep] || 'Queued'; },
             pollIntervalId: null,
             siteUsername: '',
             sitePassword: '',
 
             init() {
+                this.$watch('deploymentStatus', (v) => {
+                    const t = new Date().toLocaleTimeString([], { hour12: false });
+                    this.logLines.push({ t, m: v, c: /failed/i.test(v) ? 'bad' : '' });
+                    this.$nextTick(() => { const el = this.$refs.termBody; if (el) el.scrollTop = el.scrollHeight; });
+                });
                 const params = new URLSearchParams(window.location.search);
                 const isDeploying = params.get('deploying');
                 const isComplete = params.get('complete');
@@ -189,12 +182,14 @@
                     this.resumeDeployment(siteName);
                 }
 
-                this.$cleanup(() => {
+                const stop = () => {
                     if (this.pollIntervalId) {
                         clearInterval(this.pollIntervalId);
                         this.pollIntervalId = null;
                     }
-                });
+                };
+                if (typeof this.$cleanup === 'function') this.$cleanup(stop);
+                else window.addEventListener('beforeunload', stop);
             },
 
             async startDeployment() {
