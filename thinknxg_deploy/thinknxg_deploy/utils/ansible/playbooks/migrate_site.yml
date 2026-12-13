@@ -1,0 +1,73 @@
+---
+# Run `bench migrate` on a deployed site and restart its application containers.
+# Used after an app's code or fixtures changed outside an upgrade, or to repeat a
+# failed migrate. The site is put in maintenance mode while it runs and is
+# always taken out of it again, also when the migrate fails.
+#
+# Vars: bench_name, site_url, restart (default true)
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
+    site: "--site {{ site_url }}"
+    restart: true
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+
+    - name: Migrate
+      block:
+        - name: Enable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode on"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Run database migrations
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} migrate"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Clear cache
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} clear-cache"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Restart application containers
+          ansible.builtin.command: "{{ compose }} restart backend websocket queue-short queue-long scheduler"
+          args:
+            chdir: "{{ repo_dir }}"
+          when: restart | bool
+
+        - name: Wait until the site answers
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} execute frappe.ping"
+          args:
+            chdir: "{{ repo_dir }}"
+          register: ping
+          retries: 12
+          delay: 5
+          until: "'pong' in ping.stdout"
+      rescue:
+        - name: Record failure
+          ansible.builtin.set_fact:
+            migrate_error: "{{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('unknown error')) | string | truncate(1500) }}"
+            migrate_failed_task: "{{ ansible_failed_task.name | default('') }}"
+      always:
+        - name: Disable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode off"
+          args:
+            chdir: "{{ repo_dir }}"
+          failed_when: false
+
+    - name: Fail with the reason
+      ansible.builtin.fail:
+        msg: "Migrate failed at '{{ migrate_failed_task }}': {{ migrate_error }}"
+      when: migrate_error is defined
+
+    - name: Report success
+      ansible.builtin.debug:
+        msg: "THINKNXG_MIGRATE {{ {'result': 'migrated', 'restarted': restart | bool} | to_json }}"

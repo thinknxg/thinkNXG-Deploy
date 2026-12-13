@@ -306,6 +306,63 @@ class thinkNXGSite(Document):
 	# Maintenance: versions, updates, backups, upgrades
 	# ------------------------------------------------------------------
 
+	def _migrate_key(self) -> str:
+		return f"thinknxg_migrate::{self.name}"
+
+	@frappe.whitelist()
+	def migrate_now(self, take_backup: int = 1, restart: int = 1) -> dict:
+		"""Run `bench migrate` (and restart the containers) in the background."""
+		self.check_permission("write")
+		if self.status != "Deployed":
+			frappe.throw(_("Only deployed sites can be migrated."))
+		current = frappe.cache.get_value(self._migrate_key(), use_local_cache=False) or {}
+		if current.get("status") == "Running":
+			frappe.throw(_("A migrate is already running for this site."))
+		frappe.cache.set_value(
+			self._migrate_key(),
+			{"status": "Running", "step": "Queued", "started_at": str(frappe.utils.now_datetime())},
+			expires_in_sec=60 * 60 * 24,
+		)
+		frappe.enqueue_doc(
+			"thinkNXG Site",
+			self.name,
+			"run_migrate",
+			queue="long",
+			timeout=60 * 70,
+			enqueue_after_commit=True,
+			take_backup=int(take_backup),
+			restart=int(restart),
+		)
+		return {"status": "queued", "message": _("Migrate queued")}
+
+	def run_migrate(self, take_backup: int = 1, restart: int = 1):
+		key = self._migrate_key()
+		started = str(frappe.utils.now_datetime())
+
+		def put(**state):
+			frappe.cache.set_value(key, {"started_at": started, **state}, expires_in_sec=60 * 60 * 24)
+
+		try:
+			if take_backup:
+				put(status="Running", step="Taking backup")
+				self.take_backup()
+			put(status="Running", step="Migrating")
+			self._run("migrate_site.yml", {"restart": bool(restart)}, timeout=60 * 40)
+			put(status="Done", step="Finished", finished_at=str(frappe.utils.now_datetime()))
+		except Exception as exc:
+			frappe.log_error(redact(frappe.get_traceback(), self._secrets()), "migrate_site failed")
+			put(
+				status="Failed",
+				step="Failed",
+				error=redact(frappe.utils.cstr(exc), self._secrets())[:1500],
+				finished_at=str(frappe.utils.now_datetime()),
+			)
+
+	@frappe.whitelist()
+	def migrate_status(self) -> dict:
+		self.check_permission("read")
+		return frappe.cache.get_value(self._migrate_key(), use_local_cache=False) or {"status": "Idle"}
+
 	@frappe.whitelist()
 	def refresh_installed_versions(self) -> dict:
 		"""Read `bench version` and the build manifest from the running stack."""

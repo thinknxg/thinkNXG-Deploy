@@ -145,6 +145,8 @@ From **My Sites** (`/sites`) or the **Maintenance** menu on a `thinkNXG Site`:
 
 - **Check for Updates** compares each installed commit with its branch, or lists newer release tags for tag-based installs.
 - **Back Up Now** runs `bench backup --with-files` and copies the backup to `/home/<bench>/backups/<timestamp>` on the server.
+- **Migrate** (Applications → Details → *Maintenance*, or `thinkNXG Site` → *Migrate Now*) runs `bench migrate` and clears the cache for a deployed site, for changes made outside an upgrade. It can take a backup first and restart the application containers (backend, workers, scheduler, websocket; never the database) afterwards. The site is in maintenance mode while it runs and is always switched back on, also on failure. It runs in the background; progress and errors show in the drawer and in Activity Logs.
+- **Restart** restarts the site's containers (short downtime).
 - **Upgrade** creates a `Site Upgrade`. Choose which apps to upgrade (others stay on their deployed commit), optionally include the framework, or move an app to another branch or tag. Then:
   1. **Checking** – target refs are resolved and the full compatibility check runs. Major version changes require *Allow Major Version Change* and a backup; downgrading a major version is refused.
   2. **Backing Up** – a full backup (on by default).

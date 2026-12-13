@@ -54,8 +54,8 @@
                         <button class="icon-btn" @click="drawer = null" aria-label="Close">✕</button></div>
                     <div class="drawer-body">
                         <div class="tabs" role="tablist">
-                            <template x-for="t in ['health','apps','domain','deployments','logs']" :key="t">
-                                <button :class="tab === t && 'on'" @click="selectTab(t)" x-text="{health:'Health',apps:'Apps & versions',domain:'Domain',deployments:'Deployment history',logs:'Logs'}[t]"></button>
+                            <template x-for="t in ['health','apps','maintenance','domain','deployments','logs']" :key="t">
+                                <button :class="tab === t && 'on'" @click="selectTab(t)" x-text="{health:'Health',apps:'Apps & versions',maintenance:'Maintenance',domain:'Domain',deployments:'Deployment history',logs:'Logs'}[t]"></button>
                             </template>
                         </div>
                         <div x-show="tab === 'health'">
@@ -71,6 +71,30 @@
                             <p class="help">Apps installed on this site, with the branch or tag each one follows.</p>
                             <table class="tbl"><thead><tr><th>App</th><th>Branch / tag</th><th>Version</th></tr></thead>
                                 <tbody><template x-for="a in drawer.apps" :key="a.app_name"><tr><td class="cell-main" x-text="a.app_name"></td><td x-text="a.ref"></td><td x-text="a.installed_version || '-'"></td></tr></template></tbody></table>
+                        </div>
+                        <div x-show="tab === 'maintenance'">
+                            <template x-if="drawer.status !== 'Deployed'"><div class="notice warn">Maintenance actions are available for deployed sites only.</div></template>
+                            <template x-if="drawer.status === 'Deployed'">
+                                <div class="stack">
+                                    <div class="card"><div class="card-body stack">
+                                        <div><b>Migrate</b>
+                                            <p class="help" style="margin:2px 0 0">Runs <span class="mono">bench migrate</span> and clears the cache. The site is in maintenance mode while it runs and is switched back on afterwards, also if the migrate fails.</p></div>
+                                        <label class="row"><input type="checkbox" x-model="mig.backup"> Take a backup first</label>
+                                        <label class="row"><input type="checkbox" x-model="mig.restart"> Restart the application containers afterwards</label>
+                                        <div class="row wrap">
+                                            <button class="btn primary" :disabled="mig.state.status === 'Running' || busy[drawer.name]" @click="migrate(drawer)">Migrate now</button>
+                                            <span class="badge" x-show="mig.state.status && mig.state.status !== 'Idle'" :class="badgeClass(mig.state.status === 'Done' ? 'Completed' : mig.state.status)" x-text="mig.state.status === 'Running' ? mig.state.step : mig.state.status"></span>
+                                        </div>
+                                        <div class="notice bad" x-show="mig.state.status === 'Failed'" x-text="mig.state.error"></div>
+                                    </div></div>
+                                    <div class="card"><div class="card-body stack">
+                                        <div><b>Restart</b>
+                                            <p class="help" style="margin:2px 0 0">Restarts the site's containers. Use it after changing site configuration or when a worker is stuck. Short downtime while they come back.</p></div>
+                                        <div><button class="btn" :disabled="busy[drawer.name]" @click="restart(drawer)">Restart site</button></div>
+                                    </div></div>
+                                    <p class="help">An upgrade already migrates and restarts by itself; use these for changes made outside an upgrade.</p>
+                                </div>
+                            </template>
                         </div>
                         <div x-show="tab === 'domain'">
                             <dl class="kv"><dt>Domain</dt><dd x-text="drawer.site_url"></dd><dt>Server</dt><dd x-text="drawer.server_name"></dd></dl>
@@ -218,7 +242,38 @@
                 if (['Building', 'Deploying', 'Upgrading', 'Running', 'Migrating', 'Building Image'].includes(status)) return 'info run';
                 return '';
             },
-            open(site) { this.drawer = site; this.tab = 'health'; this.detail = { deployments: [], logs: [] }; },
+            mig: { backup: true, restart: true, state: {} },
+            migTimer: null,
+            async migrate(site) {
+                const r = await this.call(site, 'migrate_site', { site: site.name, take_backup: this.mig.backup ? 1 : 0, restart: this.mig.restart ? 1 : 0 });
+                if (!r) return;
+                this.mig.state = { status: 'Running', step: 'Queued' };
+                this.pollMigrate(site);
+            },
+            pollMigrate(site) {
+                clearInterval(this.migTimer);
+                const tick = async () => {
+                    if (!this.drawer || this.drawer.name !== site.name) { clearInterval(this.migTimer); return; }
+                    const r = await frappe_call(API + 'get_migrate_status', { site: site.name });
+                    this.mig.state = r.message || {};
+                    if (this.mig.state.status !== 'Running') {
+                        clearInterval(this.migTimer);
+                        toast(this.mig.state.status === 'Done' ? 'Migrate finished' : 'Migrate failed', { type: this.mig.state.status === 'Done' ? 'success' : 'danger' });
+                    }
+                };
+                this.migTimer = setInterval(tick, 4000);
+            },
+            async restart(site) {
+                if (!confirm('Restart the containers of ' + site.site_url + '? The site is unavailable for a short time.')) return;
+                const r = await this.call(site, 'restart_site', { site: site.name });
+                if (r) toast(r.message || 'Site restarted', { type: 'success' });
+            },
+            open(site) {
+                this.drawer = site; this.tab = 'health'; this.mig.state = {};
+                frappe_call(API + 'get_migrate_status', { site: site.name }).then((r) => {
+                    this.mig.state = r.message || {};
+                    if (this.mig.state.status === 'Running') this.pollMigrate(site);
+                }); this.detail = { deployments: [], logs: [] }; },
             async selectTab(t) {
                 this.tab = t;
                 if ((t === 'deployments' || t === 'logs') && !this.detail.loadedFor) {

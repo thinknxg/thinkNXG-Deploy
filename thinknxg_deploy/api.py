@@ -615,6 +615,35 @@ def backup_site(site: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def migrate_site(site: str, take_backup: int = 1, restart: int = 1) -> dict:
+	"""Run `bench migrate` on a deployed site in the background, optionally restarting its containers."""
+	try:
+		doc = frappe.get_doc("thinkNXG Site", site)
+		return {"status": "success", **doc.migrate_now(take_backup=int(take_backup), restart=int(restart))}
+	except Exception as e:
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist()
+def get_migrate_status(site: str) -> dict:
+	return frappe.get_doc("thinkNXG Site", site).migrate_status()
+
+
+@frappe.whitelist(methods=["POST"])
+def restart_site(site: str) -> dict:
+	"""Restart the containers of a deployed site."""
+	try:
+		doc = frappe.get_doc("thinkNXG Site", site)
+		if doc.status != "Deployed":
+			return {"status": "error", "message": _("Only deployed sites can be restarted.")}
+		result = doc.restart_site()
+		ok = result.get("status") == 200
+		return {"status": "success" if ok else "error", "message": result.get("message", "")}
+	except Exception as e:
+		return {"status": "error", "message": redact(str(e))}
+
+
+@frappe.whitelist(methods=["POST"])
 def start_site_upgrade(
 	site: str,
 	apps=None,
