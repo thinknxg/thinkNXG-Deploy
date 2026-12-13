@@ -82,7 +82,7 @@
                                         <label class="row"><input type="checkbox" x-model="mig.backup"> Take a backup first</label>
                                         <label class="row"><input type="checkbox" x-model="mig.restart"> Restart the application containers afterwards</label>
                                         <div class="row wrap">
-                                            <button class="btn primary" :disabled="mig.state.status === 'Running' || busy[drawer.name]" @click="migrate(drawer)">Migrate now</button>
+                                            <button class="btn primary" :disabled="!!(mig.state.status === 'Running' || busy[drawer.name])" @click="migrate(drawer)">Migrate now</button>
                                             <span class="badge" x-show="mig.state.status && mig.state.status !== 'Idle'" :class="badgeClass(mig.state.status === 'Done' ? 'Completed' : mig.state.status)" x-text="mig.state.status === 'Running' ? mig.state.step : mig.state.status"></span>
                                         </div>
                                         <div class="notice bad" x-show="mig.state.status === 'Failed'" x-text="mig.state.error"></div>
@@ -90,7 +90,7 @@
                                     <div class="card"><div class="card-body stack">
                                         <div><b>Restart</b>
                                             <p class="help" style="margin:2px 0 0">Restarts the site's containers. Use it after changing site configuration or when a worker is stuck. Short downtime while they come back.</p></div>
-                                        <div><button class="btn" :disabled="busy[drawer.name]" @click="restart(drawer)">Restart site</button></div>
+                                        <div><button class="btn" :disabled="!!busy[drawer.name]" @click="restart(drawer)">Restart site</button></div>
                                     </div></div>
                                     <p class="help">An upgrade already migrates and restarts by itself; use these for changes made outside an upgrade.</p>
                                 </div>
