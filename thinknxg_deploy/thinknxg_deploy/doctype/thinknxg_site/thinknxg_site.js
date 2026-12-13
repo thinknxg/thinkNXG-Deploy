@@ -231,6 +231,53 @@ function add_maintenance_buttons(frm) {
 		group,
 	);
 
+	if (frm.doc.status === 'Deployed') {
+		frm.add_custom_button(
+			__('Migrate Now'),
+			() => {
+				const d = new frappe.ui.Dialog({
+					title: __('Migrate {0}', [frm.doc.site_url]),
+					fields: [
+						{
+							fieldtype: 'HTML',
+							options: `<p>${__('Runs bench migrate and clears the cache. The site is in maintenance mode while it runs.')}</p>`,
+						},
+						{
+							fieldname: 'take_backup',
+							fieldtype: 'Check',
+							label: __('Take a backup first'),
+							default: 1,
+						},
+						{
+							fieldname: 'restart',
+							fieldtype: 'Check',
+							label: __('Restart the application containers afterwards'),
+							default: 1,
+						},
+					],
+					primary_action_label: __('Migrate'),
+					primary_action: (v) => {
+						d.hide();
+						frm
+							.call({ method: 'migrate_now', doc: frm.doc, args: v })
+							.then(() => {
+								frappe.show_alert({
+									message: __('Migrate queued'),
+									indicator: 'blue',
+								});
+								poll_migrate(frm);
+							});
+					},
+				});
+				d.show();
+			},
+			group,
+		);
+		frm.call({ method: 'migrate_status', doc: frm.doc }).then((r) => {
+			if (r.message && r.message.status === 'Running') poll_migrate(frm);
+		});
+	}
+
 	frm.add_custom_button(
 		__('Back Up Now'),
 		() =>
@@ -250,4 +297,27 @@ function add_maintenance_buttons(frm) {
 			group,
 		);
 	}
+}
+
+function poll_migrate(frm) {
+	clearInterval(frm._migrate_timer);
+	frm._migrate_timer = setInterval(() => {
+		frm.call({ method: 'migrate_status', doc: frm.doc }).then((r) => {
+			const st = r.message || {};
+			if (st.status === 'Running') return;
+			clearInterval(frm._migrate_timer);
+			if (st.status === 'Done') {
+				frappe.show_alert({
+					message: __('Migrate finished'),
+					indicator: 'green',
+				});
+			} else if (st.status === 'Failed') {
+				frappe.msgprint({
+					title: __('Migrate failed'),
+					message: frappe.utils.escape_html(st.error || ''),
+					indicator: 'red',
+				});
+			}
+		});
+	}, 4000);
 }
