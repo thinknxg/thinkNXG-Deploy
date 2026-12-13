@@ -8,6 +8,7 @@ deploy key is ever sent back to the browser.
 
 import ipaddress
 import re
+import socket
 import subprocess
 
 import frappe
@@ -90,12 +91,12 @@ def check_domain_resolves_to_ip(domain: str, expected_ip: str) -> dict:
 	expected_ip = expected_ip.strip()
 
 	try:
-		# Arguments are passed as a list (no shell) and validated above.
-		result = subprocess.run(["dig", "+short", "--", domain], capture_output=True, text=True, timeout=5)
-		if result.returncode != 0:
-			return {"success": False, "resolved_ips": [], "message": _("DNS lookup failed")}
-
-		resolved_ips = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+		# Resolved with the system resolver (no external tool, no shell).
+		try:
+			infos = socket.getaddrinfo(domain, None, proto=socket.IPPROTO_TCP)
+		except socket.gaierror:
+			infos = []
+		resolved_ips = sorted({info[4][0] for info in infos})
 		if not resolved_ips:
 			return {
 				"success": False,
@@ -113,10 +114,6 @@ def check_domain_resolves_to_ip(domain: str, expected_ip: str) -> dict:
 			"resolved_ips": resolved_ips,
 			"message": _("{0} resolves to {1}, not {2}").format(domain, ", ".join(resolved_ips), expected_ip),
 		}
-	except subprocess.TimeoutExpired:
-		return {"success": False, "resolved_ips": [], "message": _("DNS lookup timed out")}
-	except FileNotFoundError:
-		return {"success": False, "resolved_ips": [], "message": _("DNS lookup tool (dig) is not installed")}
 	except Exception as e:
 		frappe.log_error(f"Error while checking domain {domain}: {e}")
 		return {"success": False, "resolved_ips": [], "message": _("DNS lookup failed")}
