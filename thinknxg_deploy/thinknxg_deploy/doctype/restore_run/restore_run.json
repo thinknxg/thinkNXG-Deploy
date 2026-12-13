@@ -1,0 +1,150 @@
+{
+	"actions": [],
+	"creation": "2026-12-14 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"site",
+		"site_backup",
+		"status",
+		"c1",
+		"restore_database",
+		"restore_public",
+		"restore_private",
+		"requested_by",
+		"result_section",
+		"safety_backup",
+		"started_at",
+		"finished_at",
+		"completed_components",
+		"error",
+		"log"
+	],
+	"fields": [
+		{
+			"fieldname": "site",
+			"fieldtype": "Link",
+			"label": "Site",
+			"options": "thinkNXG Site",
+			"reqd": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "site_backup",
+			"fieldtype": "Link",
+			"label": "Backup",
+			"options": "Site Backup",
+			"reqd": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Queued\nRunning\nCompleted\nFailed\nFailed (rolled back)\nFailed (partial)",
+			"default": "Queued",
+			"in_list_view": 1,
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "c1",
+			"fieldtype": "Column Break",
+			"label": "C1"
+		},
+		{
+			"fieldname": "restore_database",
+			"fieldtype": "Check",
+			"label": "Database"
+		},
+		{
+			"fieldname": "restore_public",
+			"fieldtype": "Check",
+			"label": "Public files"
+		},
+		{
+			"fieldname": "restore_private",
+			"fieldtype": "Check",
+			"label": "Private files"
+		},
+		{
+			"fieldname": "requested_by",
+			"fieldtype": "Link",
+			"label": "Requested by",
+			"options": "User",
+			"read_only": 1
+		},
+		{
+			"fieldname": "result_section",
+			"fieldtype": "Section Break",
+			"label": "Result"
+		},
+		{
+			"fieldname": "safety_backup",
+			"fieldtype": "Link",
+			"label": "Safety backup",
+			"options": "Site Backup",
+			"read_only": 1
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started at",
+			"read_only": 1
+		},
+		{
+			"fieldname": "finished_at",
+			"fieldtype": "Datetime",
+			"label": "Finished at",
+			"read_only": 1
+		},
+		{
+			"fieldname": "completed_components",
+			"fieldtype": "Data",
+			"label": "Restored components",
+			"read_only": 1
+		},
+		{
+			"fieldname": "error",
+			"fieldtype": "Small Text",
+			"label": "Error",
+			"read_only": 1
+		},
+		{
+			"fieldname": "log",
+			"fieldtype": "Long Text",
+			"label": "Log",
+			"read_only": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-14 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Restore Run",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"states": [],
+	"autoname": "format:RST-{#####}",
+	"naming_rule": "Expression",
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1,
+			"delete": 1,
+			"report": 1,
+			"export": 1,
+			"share": 1
+		},
+		{
+			"role": "thinkNXG Deploy User",
+			"read": 1,
+			"report": 1
+		}
+	],
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"title_field": "site"
+}

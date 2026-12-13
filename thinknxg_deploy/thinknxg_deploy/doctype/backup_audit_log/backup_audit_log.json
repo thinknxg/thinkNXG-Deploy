@@ -1,0 +1,81 @@
+{
+	"actions": [],
+	"creation": "2026-12-14 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"timestamp",
+		"user",
+		"action",
+		"site",
+		"backup",
+		"detail"
+	],
+	"fields": [
+		{
+			"fieldname": "timestamp",
+			"fieldtype": "Datetime",
+			"label": "Time",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "user",
+			"fieldtype": "Link",
+			"label": "User",
+			"options": "User",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "action",
+			"fieldtype": "Select",
+			"label": "Action",
+			"options": "Backup Created\nBackup Failed\nDownload Link\nDownload\nDelete\nRestore Requested\nRestore Finished\nSettings Changed\nRetention Cleanup",
+			"read_only": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "site",
+			"fieldtype": "Data",
+			"label": "Site",
+			"read_only": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "backup",
+			"fieldtype": "Data",
+			"label": "Backup",
+			"read_only": 1
+		},
+		{
+			"fieldname": "detail",
+			"fieldtype": "Small Text",
+			"label": "Detail",
+			"read_only": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-14 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Backup Audit Log",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"states": [],
+	"autoname": "format:BAL-{#######}",
+	"naming_rule": "Expression",
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"report": 1,
+			"export": 1
+		}
+	],
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"in_create": 1
+}

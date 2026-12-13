@@ -1,0 +1,239 @@
+---
+# Backup operations on the hosting server. One playbook, one action per run:
+#
+#   space     report free disk space
+#   create    bench backup -> gzip artifacts + manifest in <root>/<backup_id>
+#   verify    re-check an onsite backup folder against its manifest
+#   upload    upload staged artifacts through signed part URLs (plan_json)
+#   fetch     download artifacts through signed URLs into a staging folder (plan_json)
+#   delete    remove one backup folder
+#   clean     remove abandoned *.partial folders
+#   unstage   remove a restore-staging folder (run_id)
+#   pull      copy one artifact to the Deploy manager (onsite download)
+#
+# No storage credentials are ever sent here, only short-lived signed URLs.
+# Every action prints  THINKNXG_BACKUP_OPS {json}  for the manager to read.
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
+    ops: "{{ playbook_dir }}/../files/backup_ops.py"
+    backup_root: "{{ repo_dir }}/backups/{{ 'onsite' if target | default('onsite') == 'onsite' else 'offsite-staging' }}"
+    restore_root: "{{ repo_dir }}/backups/restore-staging"
+    target: onsite
+    verify_backup: 1
+    min_free_mb: 2048
+    older_than_hours: 24
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - action in ['space', 'create', 'verify', 'upload', 'fetch', 'delete', 'clean', 'pull', 'unstage']
+          - target in ['onsite', 'offsite']
+          - backup_id is not defined or backup_id is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}$')
+          - run_id is not defined or run_id is match('^[A-Za-z0-9_-]{1,40}$')
+          - artifact_file is not defined or artifact_file in ['database.sql.gz', 'public-files.tar.gz', 'private-files.tar.gz']
+
+    - name: Check free disk space
+      ansible.builtin.script:
+        cmd: "{{ ops }} space --path {{ repo_dir }}/backups"
+        executable: python3
+      register: space
+      changed_when: false
+      when: action in ['space', 'create']
+
+    - name: Report free disk space
+      ansible.builtin.debug:
+        msg: "{{ space.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      when: action == 'space'
+
+    - name: Read the free space
+      ansible.builtin.set_fact:
+        free_mb: "{{ ((space.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last).split(' ', 1)[1] | from_json).free_mb | int }}"
+      when: action == 'create'
+
+    - name: Refuse to start with too little free space
+      ansible.builtin.fail:
+        msg: "Not enough free disk space for a backup: {{ free_mb }} MB free, {{ min_free_mb }} MB required."
+      when: action == 'create' and (free_mb | int) < (min_free_mb | int)
+
+    # ---------------------------------------------------------------- create
+    - name: Create a backup
+      when: action == 'create'
+      block:
+        - name: Fix the working folders for this run
+          ansible.builtin.set_fact:
+            container_path: "/home/frappe/frappe-bench/sites/thinknxg-backups/{{ backup_id }}"
+            work_dir: "{{ repo_dir }}/backups/.work/{{ backup_id }}"
+
+        - name: Run bench backup (database, public and private files)
+          ansible.builtin.command: >-
+            {{ compose }} exec -T backend
+            bench --site {{ site_url }} backup --with-files --compress --backup-path {{ container_path }}
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Create the working folder
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: directory
+            mode: "0700"
+
+        - name: Copy the bench output to the host
+          ansible.builtin.shell: "{{ compose }} cp backend:{{ container_path }}/. {{ work_dir }}/"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Build the gzip artifacts, checksums and manifest
+          ansible.builtin.script:
+            cmd: >-
+              {{ ops }} collect --src {{ work_dir }} --root {{ backup_root }}
+              --id {{ backup_id }} --site {{ site_url }} --verify {{ verify_backup | int }}
+            executable: python3
+          register: collected
+          changed_when: true
+
+        - name: Report the backup
+          ansible.builtin.debug:
+            msg: "{{ collected.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      always:
+        - name: Remove the bench output inside the container
+          ansible.builtin.command: "{{ compose }} exec -T backend rm -rf {{ container_path }}"
+          args:
+            chdir: "{{ repo_dir }}"
+          failed_when: false
+          when: container_path is defined
+
+        - name: Remove the working folder
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: absent
+          when: work_dir is defined
+
+    # ---------------------------------------------------------------- verify
+    - name: Verify a backup folder
+      ansible.builtin.script:
+        cmd: "{{ ops }} verify --dir {{ backup_root }}/{{ backup_id }}"
+        executable: python3
+      register: verified
+      changed_when: false
+      when: action == 'verify'
+
+    - name: Report verification
+      ansible.builtin.debug:
+        msg: "{{ verified.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      when: action == 'verify'
+
+    # ---------------------------------------------------------------- upload
+    - name: Upload staged artifacts through signed URLs
+      when: action == 'upload'
+      block:
+        - name: Write the upload plan (contains signed URLs)
+          ansible.builtin.copy:
+            content: "{{ plan_json | to_json }}"
+            dest: "{{ repo_dir }}/backups/.plan-{{ backup_id }}.json"
+            mode: "0600"
+          no_log: true
+
+        - name: Upload the parts
+          ansible.builtin.script:
+            cmd: "{{ ops }} upload --dir {{ backup_root }}/{{ backup_id }} --plan {{ repo_dir }}/backups/.plan-{{ backup_id }}.json"
+            executable: python3
+          register: uploaded
+          changed_when: true
+          no_log: true
+
+        - name: Report the part ETags
+          ansible.builtin.debug:
+            msg: "{{ uploaded.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      always:
+        - name: Remove the upload plan
+          ansible.builtin.file:
+            path: "{{ repo_dir }}/backups/.plan-{{ backup_id }}.json"
+            state: absent
+
+    # ---------------------------------------------------------------- fetch
+    - name: Download artifacts through signed URLs
+      when: action == 'fetch'
+      block:
+        - name: Write the download plan (contains signed URLs)
+          ansible.builtin.copy:
+            content: "{{ plan_json | to_json }}"
+            dest: "{{ repo_dir }}/backups/.plan-{{ run_id }}.json"
+            mode: "0600"
+          no_log: true
+
+        - name: Download and check the files
+          ansible.builtin.script:
+            cmd: "{{ ops }} fetch --dir {{ restore_root }}/{{ run_id }} --plan {{ repo_dir }}/backups/.plan-{{ run_id }}.json"
+            executable: python3
+          register: fetched
+          changed_when: true
+          no_log: true
+
+        - name: Report the download
+          ansible.builtin.debug:
+            msg: "{{ fetched.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      always:
+        - name: Remove the download plan
+          ansible.builtin.file:
+            path: "{{ repo_dir }}/backups/.plan-{{ run_id }}.json"
+            state: absent
+
+    # ---------------------------------------------------------------- delete / clean
+    - name: Delete a backup folder
+      ansible.builtin.script:
+        cmd: "{{ ops }} delete --root {{ backup_root }} --id {{ backup_id }}"
+        executable: python3
+      register: deleted
+      changed_when: true
+      when: action == 'delete'
+
+    - name: Report deletion
+      ansible.builtin.debug:
+        msg: "{{ deleted.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      when: action == 'delete'
+
+    - name: Remove abandoned partial backups and staging folders
+      ansible.builtin.script:
+        cmd: "{{ ops }} clean-partials --root {{ backup_root }} --older-than-hours {{ older_than_hours }}"
+        executable: python3
+      register: cleaned
+      changed_when: false
+      when: action == 'clean'
+
+    - name: Report clean-up
+      ansible.builtin.debug:
+        msg: "{{ cleaned.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      when: action == 'clean'
+
+    - name: Remove a restore staging folder
+      ansible.builtin.script:
+        cmd: "{{ ops }} unstage --root {{ restore_root }} --name {{ run_id }}"
+        executable: python3
+      register: unstaged
+      changed_when: true
+      when: action == 'unstage'
+
+    - name: Report staging removal
+      ansible.builtin.debug:
+        msg: "{{ unstaged.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last }}"
+      when: action == 'unstage'
+
+    # ---------------------------------------------------------------- pull
+    - name: Copy one artifact to the Deploy manager
+      ansible.builtin.fetch:
+        src: "{{ backup_root }}/{{ backup_id }}/{{ artifact_file }}"
+        dest: "{{ manager_dest }}"
+        flat: true
+        validate_checksum: true
+      when: action == 'pull'
+
+    - name: Report the download staging
+      ansible.builtin.debug:
+        msg: "THINKNXG_BACKUP_OPS {{ {'ok': true, 'pulled': artifact_file} | to_json }}"
+      when: action == 'pull'

@@ -1,0 +1,354 @@
+{
+	"actions": [],
+	"creation": "2026-12-14 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"site",
+		"site_url",
+		"bench_name",
+		"backup_type",
+		"trigger",
+		"c1",
+		"status",
+		"verification_status",
+		"backup_id",
+		"attempts",
+		"next_retry_at",
+		"job_id",
+		"components_section",
+		"db_status",
+		"public_status",
+		"private_status",
+		"c2",
+		"db_size",
+		"public_size",
+		"private_size",
+		"total_size",
+		"location_section",
+		"storage_path",
+		"storage_provider",
+		"bucket",
+		"c3",
+		"db_key",
+		"public_key",
+		"private_key",
+		"integrity_section",
+		"db_sha256",
+		"public_sha256",
+		"private_sha256",
+		"c4",
+		"started_at",
+		"completed_at",
+		"duration_seconds",
+		"upload_seconds",
+		"in_use",
+		"error_section",
+		"error",
+		"log"
+	],
+	"fields": [
+		{
+			"fieldname": "site",
+			"fieldtype": "Link",
+			"label": "Site",
+			"options": "thinkNXG Site",
+			"reqd": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"search_index": 1
+		},
+		{
+			"fieldname": "site_url",
+			"fieldtype": "Data",
+			"label": "Site URL",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "bench_name",
+			"fieldtype": "Data",
+			"label": "Bench",
+			"read_only": 1
+		},
+		{
+			"fieldname": "backup_type",
+			"fieldtype": "Select",
+			"label": "Backup type",
+			"options": "Onsite\nOffsite",
+			"reqd": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "trigger",
+			"fieldtype": "Select",
+			"label": "Trigger",
+			"options": "Scheduled\nManual\nSafety (before restore)",
+			"default": "Scheduled",
+			"in_standard_filter": 1
+		},
+		{
+			"fieldname": "c1",
+			"fieldtype": "Column Break",
+			"label": "C1"
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Queued\nRunning\nCompleted\nFailed\nInterrupted\nDeleted",
+			"default": "Queued",
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"search_index": 1
+		},
+		{
+			"fieldname": "verification_status",
+			"fieldtype": "Select",
+			"label": "Verification",
+			"options": "Not Verified\nVerified\nFailed",
+			"default": "Not Verified",
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "backup_id",
+			"fieldtype": "Data",
+			"label": "Backup id",
+			"read_only": 1,
+			"description": "UTC timestamp, YYYY-MM-DD_HHMMSS"
+		},
+		{
+			"fieldname": "attempts",
+			"fieldtype": "Int",
+			"label": "Attempts",
+			"default": "0",
+			"read_only": 1
+		},
+		{
+			"fieldname": "next_retry_at",
+			"fieldtype": "Datetime",
+			"label": "Next retry at",
+			"read_only": 1
+		},
+		{
+			"fieldname": "job_id",
+			"fieldtype": "Data",
+			"label": "Job id",
+			"read_only": 1
+		},
+		{
+			"fieldname": "components_section",
+			"fieldtype": "Section Break",
+			"label": "Components"
+		},
+		{
+			"fieldname": "db_status",
+			"fieldtype": "Select",
+			"label": "Database",
+			"options": "Pending\nCompleted\nFailed\nSkipped",
+			"default": "Pending",
+			"read_only": 1
+		},
+		{
+			"fieldname": "public_status",
+			"fieldtype": "Select",
+			"label": "Public files",
+			"options": "Pending\nCompleted\nFailed\nSkipped",
+			"default": "Pending",
+			"read_only": 1
+		},
+		{
+			"fieldname": "private_status",
+			"fieldtype": "Select",
+			"label": "Private files",
+			"options": "Pending\nCompleted\nFailed\nSkipped",
+			"default": "Pending",
+			"read_only": 1
+		},
+		{
+			"fieldname": "c2",
+			"fieldtype": "Column Break",
+			"label": "C2"
+		},
+		{
+			"fieldname": "db_size",
+			"fieldtype": "Float",
+			"label": "Database size (bytes)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "public_size",
+			"fieldtype": "Float",
+			"label": "Public files size (bytes)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "private_size",
+			"fieldtype": "Float",
+			"label": "Private files size (bytes)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "total_size",
+			"fieldtype": "Float",
+			"label": "Total size (bytes)",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "location_section",
+			"fieldtype": "Section Break",
+			"label": "Storage location"
+		},
+		{
+			"fieldname": "storage_path",
+			"fieldtype": "Data",
+			"label": "Folder on the server",
+			"read_only": 1
+		},
+		{
+			"fieldname": "storage_provider",
+			"fieldtype": "Data",
+			"label": "Storage provider",
+			"read_only": 1
+		},
+		{
+			"fieldname": "bucket",
+			"fieldtype": "Data",
+			"label": "Bucket",
+			"read_only": 1
+		},
+		{
+			"fieldname": "c3",
+			"fieldtype": "Column Break",
+			"label": "C3"
+		},
+		{
+			"fieldname": "db_key",
+			"fieldtype": "Data",
+			"label": "Database object key / file",
+			"read_only": 1
+		},
+		{
+			"fieldname": "public_key",
+			"fieldtype": "Data",
+			"label": "Public files object key / file",
+			"read_only": 1
+		},
+		{
+			"fieldname": "private_key",
+			"fieldtype": "Data",
+			"label": "Private files object key / file",
+			"read_only": 1
+		},
+		{
+			"fieldname": "integrity_section",
+			"fieldtype": "Section Break",
+			"label": "Integrity",
+			"collapsible": 1
+		},
+		{
+			"fieldname": "db_sha256",
+			"fieldtype": "Data",
+			"label": "Database SHA-256",
+			"read_only": 1
+		},
+		{
+			"fieldname": "public_sha256",
+			"fieldtype": "Data",
+			"label": "Public files SHA-256",
+			"read_only": 1
+		},
+		{
+			"fieldname": "private_sha256",
+			"fieldtype": "Data",
+			"label": "Private files SHA-256",
+			"read_only": 1
+		},
+		{
+			"fieldname": "c4",
+			"fieldtype": "Column Break",
+			"label": "C4"
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started at",
+			"read_only": 1
+		},
+		{
+			"fieldname": "completed_at",
+			"fieldtype": "Datetime",
+			"label": "Completed at",
+			"read_only": 1
+		},
+		{
+			"fieldname": "duration_seconds",
+			"fieldtype": "Float",
+			"label": "Duration (seconds)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "upload_seconds",
+			"fieldtype": "Float",
+			"label": "Upload duration (seconds)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "in_use",
+			"fieldtype": "Check",
+			"label": "In use by a restore",
+			"read_only": 1
+		},
+		{
+			"fieldname": "error_section",
+			"fieldtype": "Section Break",
+			"label": "Details"
+		},
+		{
+			"fieldname": "error",
+			"fieldtype": "Small Text",
+			"label": "Error",
+			"read_only": 1
+		},
+		{
+			"fieldname": "log",
+			"fieldtype": "Long Text",
+			"label": "Log",
+			"read_only": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-14 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Site Backup",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"states": [],
+	"autoname": "format:BKP-{#####}",
+	"naming_rule": "Expression",
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1,
+			"delete": 1,
+			"report": 1,
+			"export": 1,
+			"share": 1
+		},
+		{
+			"role": "thinkNXG Deploy User",
+			"read": 1,
+			"report": 1
+		}
+	],
+	"track_changes": 0,
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"title_field": "site_url",
+	"grid_page_length": 50
+}

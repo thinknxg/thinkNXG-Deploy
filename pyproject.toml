@@ -13,6 +13,8 @@ dependencies = [
     # ansible-core is enough (no collections). pip picks the newest release
     # that supports the bench's Python (3.10/3.11 for v15, 3.14 for v16).
     "ansible-core>=2.15",
+    # Offsite backups: S3-compatible object storage (AWS S3, Hetzner, ...).
+    "boto3>=1.28",
 ]
 
 [build-system]

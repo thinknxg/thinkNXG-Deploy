@@ -157,7 +157,14 @@ scheduler_events = {
 		"*/5 * * * *": [
 			"thinknxg_deploy.utils.ansible_runner.ping_all_servers",
 		],
+		# Starts due backups, retries failed ones, marks stuck runs as interrupted.
+		"*/15 * * * *": [
+			"thinknxg_deploy.backup.service.tick",
+		],
 	},
+	"daily": [
+		"thinknxg_deploy.backup.service.abort_stale_uploads",
+	],
 	"daily_long": [
 		"thinknxg_deploy.thinknxg_deploy.utils.catalog_sync.sync_due_sources",
 	],
@@ -238,4 +245,14 @@ ignore_links_on_delete = ["Ansible Log"]
 
 default_log_clearing_doctypes = {
 	"Ansible Log": 30  # days to retain logs
+}
+
+# Backups: a user sees a site's backups only if they can see the site.
+permission_query_conditions = {
+	"Site Backup": "thinknxg_deploy.backup.permissions.site_backup_conditions",
+	"Restore Run": "thinknxg_deploy.backup.permissions.restore_run_conditions",
+}
+
+has_permission = {
+	"Site Backup": "thinknxg_deploy.backup.permissions.site_backup_has_permission",
 }

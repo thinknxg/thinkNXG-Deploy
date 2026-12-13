@@ -1,0 +1,163 @@
+---
+# Restore a site from a backup folder that is already on the hosting server.
+#
+# Vars: bench_name, site_url, backup_dir, restore_database, restore_public,
+#       restore_private, db_username, db_password
+#
+# The backup is verified first (checksums, gzip, archive paths). The site is in
+# maintenance mode while data is replaced and is always switched back on again.
+# Archives are never extracted blindly: members that are absolute, contain "..",
+# or fall outside <site>/<public|private>/files are refused before anything is
+# changed. A failure stops the play with the reason; the manager decides on
+# rollback.
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    compose: "docker compose -p {{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }} -f pwd.yml"
+    site: "--site {{ site_url }}"
+    ops: "{{ playbook_dir }}/../files/backup_ops.py"
+    sites_dir: /home/frappe/frappe-bench/sites
+    restore_database: false
+    restore_public: false
+    restore_private: false
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - backup_dir is match('^/home/[A-Za-z0-9][A-Za-z0-9_-]{0,62}/backups/(onsite|restore-staging)/[A-Za-z0-9_-]{1,40}$')
+          - backup_dir.startswith(repo_dir + '/backups/')
+          - (restore_database | bool) or (restore_public | bool) or (restore_private | bool)
+
+    - name: Verify the backup before touching the site
+      ansible.builtin.script:
+        cmd: "{{ ops }} verify --dir {{ backup_dir }}"
+        executable: python3
+      changed_when: false
+
+    - name: Check the public files archive
+      ansible.builtin.script:
+        cmd: "{{ ops }} tar-check --file {{ backup_dir }}/public-files.tar.gz --site {{ site_url }} --kind public"
+        executable: python3
+      register: public_check
+      changed_when: false
+      when: restore_public | bool
+
+    - name: Check the private files archive
+      ansible.builtin.script:
+        cmd: "{{ ops }} tar-check --file {{ backup_dir }}/private-files.tar.gz --site {{ site_url }} --kind private"
+        executable: python3
+      register: private_check
+      changed_when: false
+      when: restore_private | bool
+
+    - name: Work out where each archive starts
+      ansible.builtin.set_fact:
+        public_strip: "{{ ((public_check.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last).split(' ', 1)[1] | from_json).strip | int if restore_public | bool else 0 }}"
+        private_strip: "{{ ((private_check.stdout_lines | select('match', '^THINKNXG_BACKUP_OPS ') | list | last).split(' ', 1)[1] | from_json).strip | int if restore_private | bool else 0 }}"
+
+    - name: Restore
+      block:
+        - name: Enable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode on"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Restore the database
+          when: restore_database | bool
+          block:
+            - name: Copy the database dump into the container
+              ansible.builtin.shell: "{{ compose }} cp {{ backup_dir }}/database.sql.gz backend:/tmp/thinknxg-restore.sql.gz"
+              args:
+                chdir: "{{ repo_dir }}"
+
+            - name: Let the application user read the dump
+              ansible.builtin.command: "{{ compose }} exec -T -u root backend chown frappe:frappe /tmp/thinknxg-restore.sql.gz"
+              args:
+                chdir: "{{ repo_dir }}"
+
+            - name: Load the database dump
+              ansible.builtin.shell: >-
+                {{ compose }} exec -T backend bench {{ site }} restore /tmp/thinknxg-restore.sql.gz
+                --db-root-username "$DB_ROOT_USERNAME" --db-root-password "$DB_ROOT_PASSWORD" --force
+              args:
+                chdir: "{{ repo_dir }}"
+                executable: /bin/bash
+              environment:
+                DB_ROOT_USERNAME: "{{ db_username | default('root') }}"
+                DB_ROOT_PASSWORD: "{{ db_password }}"
+              # Not no_log: the runner masks the password in all output, and
+              # the real error is needed to explain a failed restore.
+          always:
+            - name: Remove the dump copy from the container
+              ansible.builtin.command: "{{ compose }} exec -T backend rm -f /tmp/thinknxg-restore.sql.gz"
+              args:
+                chdir: "{{ repo_dir }}"
+              failed_when: false
+
+        - name: Restore public files
+          ansible.builtin.shell: >-
+            set -o pipefail;
+            cat {{ backup_dir }}/public-files.tar.gz |
+            {{ compose }} exec -T backend tar -xzf - -C {{ sites_dir }}
+            --strip-components={{ public_strip | int }} --no-same-owner --no-same-permissions
+          args:
+            chdir: "{{ repo_dir }}"
+            executable: /bin/bash
+          when: restore_public | bool
+
+        - name: Restore private files
+          ansible.builtin.shell: >-
+            set -o pipefail;
+            cat {{ backup_dir }}/private-files.tar.gz |
+            {{ compose }} exec -T backend tar -xzf - -C {{ sites_dir }}
+            --strip-components={{ private_strip | int }} --no-same-owner --no-same-permissions
+          args:
+            chdir: "{{ repo_dir }}"
+            executable: /bin/bash
+          when: restore_private | bool
+
+        - name: Migrate the restored database
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} migrate"
+          args:
+            chdir: "{{ repo_dir }}"
+          when: restore_database | bool
+
+        - name: Clear cache
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} clear-cache"
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Check the site answers
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} execute frappe.ping"
+          args:
+            chdir: "{{ repo_dir }}"
+          register: ping
+          retries: 12
+          delay: 5
+          until: "'pong' in ping.stdout"
+      rescue:
+        - name: Record the failure
+          ansible.builtin.set_fact:
+            restore_error: "{{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('unknown error')) | string | truncate(1500) }}"
+            restore_failed_task: "{{ ansible_failed_task.name | default('') }}"
+      always:
+        - name: Disable maintenance mode
+          ansible.builtin.command: "{{ compose }} exec -T backend bench {{ site }} set-maintenance-mode off"
+          args:
+            chdir: "{{ repo_dir }}"
+          failed_when: false
+
+    - name: Fail with the reason
+      ansible.builtin.fail:
+        msg: "Restore failed at '{{ restore_failed_task }}': {{ restore_error }}"
+      when: restore_error is defined
+
+    - name: Report success
+      ansible.builtin.debug:
+        msg: >-
+          THINKNXG_RESTORE {{ {'ok': true, 'database': restore_database | bool,
+          'public': restore_public | bool, 'private': restore_private | bool} | to_json }}

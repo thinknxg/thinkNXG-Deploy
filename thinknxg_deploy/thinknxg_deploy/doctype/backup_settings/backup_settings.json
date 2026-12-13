@@ -1,0 +1,273 @@
+{
+	"actions": [],
+	"creation": "2026-12-14 10:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"general_section",
+		"enabled",
+		"verify_after_backup",
+		"retry_attempts",
+		"retry_backoff_minutes",
+		"general_col",
+		"min_free_space_mb",
+		"stale_after_hours",
+		"compression",
+		"onsite_section",
+		"onsite_enabled",
+		"onsite_interval_hours",
+		"onsite_retention",
+		"offsite_section",
+		"offsite_enabled",
+		"offsite_interval_hours",
+		"storage_provider",
+		"endpoint_url",
+		"region",
+		"bucket",
+		"key_prefix",
+		"offsite_col",
+		"access_key",
+		"secret_key",
+		"path_style",
+		"server_side_encryption",
+		"kms_key_id",
+		"offsite_tuning_section",
+		"connect_timeout",
+		"upload_timeout",
+		"part_size_mb",
+		"presign_expiry_minutes",
+		"download_link_minutes",
+		"noncurrent_version_days"
+	],
+	"fields": [
+		{
+			"fieldname": "general_section",
+			"fieldtype": "Section Break",
+			"label": "General"
+		},
+		{
+			"fieldname": "enabled",
+			"fieldtype": "Check",
+			"label": "Enable automated backups",
+			"default": "1"
+		},
+		{
+			"fieldname": "verify_after_backup",
+			"fieldtype": "Check",
+			"label": "Verify backup after creation",
+			"default": "1"
+		},
+		{
+			"fieldname": "retry_attempts",
+			"fieldtype": "Int",
+			"label": "Retry attempts",
+			"default": "3",
+			"description": "Extra attempts after a failed scheduled backup."
+		},
+		{
+			"fieldname": "retry_backoff_minutes",
+			"fieldtype": "Int",
+			"label": "Retry delay (minutes)",
+			"default": "15",
+			"description": "Doubles after each failed attempt."
+		},
+		{
+			"fieldname": "general_col",
+			"fieldtype": "Column Break",
+			"label": "General Col"
+		},
+		{
+			"fieldname": "min_free_space_mb",
+			"fieldtype": "Int",
+			"label": "Minimum free disk space (MB)",
+			"default": "2048",
+			"description": "A backup is refused when the server has less free space."
+		},
+		{
+			"fieldname": "stale_after_hours",
+			"fieldtype": "Int",
+			"label": "Mark a run as interrupted after (hours)",
+			"default": "6"
+		},
+		{
+			"fieldname": "compression",
+			"fieldtype": "Data",
+			"label": "Compression",
+			"default": "gzip",
+			"read_only": 1
+		},
+		{
+			"fieldname": "onsite_section",
+			"fieldtype": "Section Break",
+			"label": "Onsite backups (on the hosting server)"
+		},
+		{
+			"fieldname": "onsite_enabled",
+			"fieldtype": "Check",
+			"label": "Enable onsite backups",
+			"default": "1"
+		},
+		{
+			"fieldname": "onsite_interval_hours",
+			"fieldtype": "Int",
+			"label": "Onsite frequency (hours)",
+			"default": "24"
+		},
+		{
+			"fieldname": "onsite_retention",
+			"fieldtype": "Int",
+			"label": "Maximum onsite backups to keep per site",
+			"default": "7"
+		},
+		{
+			"fieldname": "offsite_section",
+			"fieldtype": "Section Break",
+			"label": "Offsite backups (S3-compatible object storage)"
+		},
+		{
+			"fieldname": "offsite_enabled",
+			"fieldtype": "Check",
+			"label": "Enable offsite backups",
+			"default": "0",
+			"description": "Turn on after the storage settings below pass the connection test."
+		},
+		{
+			"fieldname": "offsite_interval_hours",
+			"fieldtype": "Int",
+			"label": "Offsite frequency (hours)",
+			"default": "24"
+		},
+		{
+			"fieldname": "storage_provider",
+			"fieldtype": "Select",
+			"label": "Storage provider",
+			"options": "AWS S3\nHetzner Object Storage\nOther S3-compatible",
+			"default": "AWS S3"
+		},
+		{
+			"fieldname": "endpoint_url",
+			"fieldtype": "Data",
+			"label": "Endpoint URL",
+			"description": "Leave empty for AWS S3. Hetzner: https://<location>.your-objectstorage.com"
+		},
+		{
+			"fieldname": "region",
+			"fieldtype": "Data",
+			"label": "Region",
+			"description": "AWS region, or the Hetzner location, for example fsn1."
+		},
+		{
+			"fieldname": "bucket",
+			"fieldtype": "Data",
+			"label": "Bucket"
+		},
+		{
+			"fieldname": "key_prefix",
+			"fieldtype": "Data",
+			"label": "Object key prefix",
+			"default": "backups"
+		},
+		{
+			"fieldname": "offsite_col",
+			"fieldtype": "Column Break",
+			"label": "Offsite Col"
+		},
+		{
+			"fieldname": "access_key",
+			"fieldtype": "Data",
+			"label": "Access key"
+		},
+		{
+			"fieldname": "secret_key",
+			"fieldtype": "Password",
+			"label": "Secret key"
+		},
+		{
+			"fieldname": "path_style",
+			"fieldtype": "Check",
+			"label": "Path-style addressing",
+			"description": "Needed by some providers. Hetzner works with either style."
+		},
+		{
+			"fieldname": "server_side_encryption",
+			"fieldtype": "Select",
+			"label": "Server-side encryption",
+			"options": "\nAES256\naws:kms"
+		},
+		{
+			"fieldname": "kms_key_id",
+			"fieldtype": "Data",
+			"label": "KMS key id",
+			"depends_on": "eval:doc.server_side_encryption=='aws:kms'"
+		},
+		{
+			"fieldname": "offsite_tuning_section",
+			"fieldtype": "Section Break",
+			"label": "Offsite tuning",
+			"collapsible": 1
+		},
+		{
+			"fieldname": "connect_timeout",
+			"fieldtype": "Int",
+			"label": "Connection timeout (seconds)",
+			"default": "10"
+		},
+		{
+			"fieldname": "upload_timeout",
+			"fieldtype": "Int",
+			"label": "Upload timeout per part (seconds)",
+			"default": "300"
+		},
+		{
+			"fieldname": "part_size_mb",
+			"fieldtype": "Int",
+			"label": "Multipart part size (MB)",
+			"default": "16",
+			"description": "At least 5. Files larger than 10,000 parts are split with a larger part size automatically."
+		},
+		{
+			"fieldname": "presign_expiry_minutes",
+			"fieldtype": "Int",
+			"label": "Upload link validity (minutes)",
+			"default": "360"
+		},
+		{
+			"fieldname": "download_link_minutes",
+			"fieldtype": "Int",
+			"label": "Download link validity (minutes)",
+			"default": "15"
+		},
+		{
+			"fieldname": "noncurrent_version_days",
+			"fieldtype": "Int",
+			"label": "Noncurrent version retention (days)",
+			"default": "30",
+			"description": "Used for the lifecycle policy shown by Show Lifecycle Policy."
+		}
+	],
+	"links": [],
+	"modified": "2026-12-14 10:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Backup Settings",
+	"owner": "Administrator",
+	"row_format": "Dynamic",
+	"states": [],
+	"issingle": 1,
+	"index_web_pages_for_search": 0,
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1,
+			"delete": 1,
+			"report": 1,
+			"export": 1,
+			"share": 1
+		}
+	],
+	"track_changes": 1,
+	"sort_field": "creation",
+	"sort_order": "DESC"
+}
