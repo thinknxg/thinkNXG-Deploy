@@ -15,7 +15,7 @@ def get_context(context):
 	rows = overview.deployments(300)
 	context.view = view
 	context.deployments = rows
-	context.active = [r for r in rows if "run" in r["badge"] or r["status"] in ("Queued", "Draft")]
+	context.active = [r for r in rows if "run" in r["badge"] or r["status"] == "Queued"]
 	context.pipeline = [
 		("Queued", "clock"),
 		("Preparing", "shield-check"),
