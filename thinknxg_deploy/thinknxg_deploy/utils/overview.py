@@ -130,6 +130,19 @@ def sites() -> list[dict]:
 	return rows
 
 
+STALL_AFTER_HOURS = 3
+
+
+def _mark_stalled(rows: list[dict]) -> None:
+	"""A run that has been "in progress" for hours was most likely killed (server restart, worker crash)."""
+	limit = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-STALL_AFTER_HOURS)
+	for r in rows:
+		if "run" in r["badge"] and r["started"] and frappe.utils.get_datetime(r["started"]) < limit:
+			r["raw_status"] = r["status"]
+			r["status"] = "Stalled"
+			r["badge"] = "warn"
+
+
 def deployments(limit: int = 200) -> list[dict]:
 	"""Site upgrades, first deployments and image builds as one list, newest first."""
 	out = []
@@ -192,6 +205,7 @@ def deployments(limit: int = 200) -> list[dict]:
 				"finished": r.last_deployed_at,
 			}
 		)
+	_mark_stalled(out)
 	out.sort(key=lambda d: str(d["started"] or ""), reverse=True)
 	return out[:limit]
 

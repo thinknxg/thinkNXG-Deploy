@@ -43,7 +43,7 @@
     <div class="tbl-bar">
         <div class="search-box">{{ ic("search", 15) }}<input class="input" data-filter placeholder="Search" aria-label="Search deployments"></div>
         <select class="select" data-filter-select="1" aria-label="Type"><option value="">All types</option><option>Deploy</option><option>Upgrade</option><option>Image build</option></select>
-        <select class="select" data-filter-select="3" aria-label="Status"><option value="">All statuses</option><option>Successful</option><option>Completed</option><option>Built</option><option>Failed</option><option>Rolled Back</option></select>
+        <select class="select" data-filter-select="3" aria-label="Status"><option value="">All statuses</option><option>Successful</option><option>Completed</option><option>Built</option><option>Failed</option><option>Stalled</option><option>Rolled Back</option></select>
     </div>
     <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th data-sort>Target</th><th data-sort>Type</th><th data-sort>Server</th><th data-sort>Status</th><th data-sort>Started</th><th data-sort>Finished</th><th></th></tr></thead>
@@ -65,5 +65,5 @@
     {{ empty("rocket", "No deployments yet", "Start with the wizard. Upgrades and image builds are listed here too.", "New deployment", "/self-host") }}
     {% endif %}
 </section>
-<p class="help" style="margin-top:12px">Upgrades can roll back automatically on failure: choose “Roll back on failure” when you upgrade an application on <a href="/sites" style="text-decoration:underline">Applications</a>.</p>
+<p class="help" style="margin-top:12px">“Stalled” means a run has shown no progress for over 3 hours, usually because the server or its worker restarted. Start it again from the application. Upgrades can roll back automatically on failure: choose “Roll back on failure” when you upgrade an application on <a href="/sites" style="text-decoration:underline">Applications</a>.</p>
 {% endblock %}
