@@ -96,6 +96,14 @@ def start_backup(site: str, backup_type: str = "Onsite") -> dict:
 	return {"jobs": jobs}
 
 
+@frappe.whitelist(methods=["POST"])
+def clean_old_backups(site: str) -> dict:
+	"""Delete the oldest older-style backups of a site now (the daily job does this too)."""
+	_site(site, "write")
+	out = service.prune_legacy(site)
+	return {"removed": len(out["removed"]), "freed_bytes": out["freed_bytes"]}
+
+
 @frappe.whitelist()
 def backup_status(backup: str) -> dict:
 	doc = _backup(backup)

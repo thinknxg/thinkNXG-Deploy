@@ -164,6 +164,7 @@ scheduler_events = {
 	},
 	"daily": [
 		"thinknxg_deploy.backup.service.abort_stale_uploads",
+		"thinknxg_deploy.backup.service.prune_legacy_all",
 	],
 	"daily_long": [
 		"thinknxg_deploy.thinknxg_deploy.utils.catalog_sync.sync_due_sources",

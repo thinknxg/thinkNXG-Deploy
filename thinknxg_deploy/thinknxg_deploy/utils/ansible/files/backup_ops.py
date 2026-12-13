@@ -307,6 +307,50 @@ def cmd_clean_partials(a):
 	emit({"ok": True, "removed": removed})
 
 
+LEGACY_RE = re.compile(r"^[0-9]{14}$")
+
+
+def cmd_prune_legacy(a):
+	"""Delete the oldest older-style backup folders (<root>/<14 digits>), keeping the newest
+	`keep` and every id in --protect. Only real directories with a 14-digit name are touched."""
+	protect = {i for i in a.protect.split(",") if i}
+	if any(not LEGACY_RE.match(i) for i in protect):
+		raise OpsError("invalid protected backup id")
+	if a.keep < 1:
+		raise OpsError("keep must be at least 1")
+	removed, freed, skipped = [], 0, []
+	if os.path.isdir(a.root):
+		names = sorted(
+			(
+				n
+				for n in os.listdir(a.root)
+				if LEGACY_RE.match(n)
+				and os.path.isdir(os.path.join(a.root, n))
+				and not os.path.islink(os.path.join(a.root, n))
+			),
+			reverse=True,
+		)
+		for name in names[a.keep :]:
+			if name in protect:
+				skipped.append(name)
+				continue
+			path = os.path.join(a.root, name)
+			size = 0
+			for dirpath, _dirs, files in os.walk(path):
+				for f in files:
+					try:
+						size += os.lstat(os.path.join(dirpath, f)).st_size
+					except OSError:
+						pass
+			shutil.rmtree(path, ignore_errors=True)
+			if os.path.exists(path):
+				skipped.append(name)
+				continue
+			removed.append(name)
+			freed += size
+	emit({"ok": True, "removed": removed, "skipped": skipped, "freed_bytes": freed})
+
+
 def cmd_space(a):
 	os.makedirs(a.path, mode=0o700, exist_ok=True)
 	usage = shutil.disk_usage(a.path)
@@ -445,6 +489,12 @@ def build_parser():
 	c.add_argument("--root", required=True)
 	c.add_argument("--older-than-hours", type=float, default=24)
 	c.set_defaults(fn=cmd_clean_partials)
+
+	c = sub.add_parser("prune-legacy")
+	c.add_argument("--root", required=True)
+	c.add_argument("--keep", type=int, required=True)
+	c.add_argument("--protect", default="")
+	c.set_defaults(fn=cmd_prune_legacy)
 
 	c = sub.add_parser("unstage")
 	c.add_argument("--root", required=True)

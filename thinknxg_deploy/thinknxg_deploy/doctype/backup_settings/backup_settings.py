@@ -16,6 +16,7 @@ class BackupSettings(Document):
 			("onsite_interval_hours", 1),
 			("offsite_interval_hours", 1),
 			("onsite_retention", 1),
+			("legacy_retention", 1),
 			("retry_attempts", 0),
 			("retry_backoff_minutes", 1),
 			("min_free_space_mb", 0),

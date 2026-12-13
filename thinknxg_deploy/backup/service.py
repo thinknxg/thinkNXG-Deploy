@@ -441,6 +441,62 @@ def apply_retention(site: str, settings=None, site_doc=None) -> list[str]:
 	return removed
 
 
+def _legacy_id(path: str | None) -> str | None:
+	last = (path or "").rstrip("/").split("/")[-1]
+	return last if last.isdigit() and len(last) == 14 else None
+
+
+def protected_legacy_ids(site: str) -> list[str]:
+	"""Older-style backups that must stay: the site's last one, and any an upgrade rollback needs."""
+	ids = {_legacy_id(frappe.db.get_value("thinkNXG Site", site, "last_backup_path"))}
+	upgrades = frappe.get_all(
+		"Site Upgrade",
+		filters={"site": site},
+		fields=["backup_path", "status"],
+		order_by="creation desc",
+		limit_page_length=50,
+	)
+	for i, up in enumerate(upgrades):
+		# the newest upgrade can still be rolled back; any unfinished one needs its backup
+		if i == 0 or up.status not in ("Completed", "Failed", "Rolled Back", "Draft"):
+			ids.add(_legacy_id(up.backup_path))
+	return sorted(i for i in ids if i)
+
+
+def prune_legacy(site: str, settings=None) -> dict:
+	"""Delete the oldest backups made by Back Up Now and before upgrades or migrations."""
+	settings = settings or get_settings()
+	site_doc = _site(site)
+	if site_doc.status != "Deployed":
+		return {"removed": [], "freed_bytes": 0}
+	keep = max(cint(settings.legacy_retention) or 3, 1)
+	result = _ops(
+		site_doc,
+		{"action": "prune_legacy", "keep_count": keep, "protect_ids": ",".join(protected_legacy_ids(site))},
+		timeout=900,
+	)
+	out = _marker(result)
+	removed = out.get("removed") or []
+	if removed:
+		audit(
+			"Retention Cleanup",
+			site,
+			"",
+			f"removed {len(removed)} older-style backup(s), freed {cint(out.get('freed_bytes'))} bytes",
+		)
+	return {"removed": removed, "freed_bytes": cint(out.get("freed_bytes"))}
+
+
+def prune_legacy_all():
+	"""Daily: one site's problem never stops the others."""
+	settings = get_settings()
+	for site in frappe.get_all("thinkNXG Site", filters={"docstatus": 1, "status": "Deployed"}, pluck="name"):
+		try:
+			prune_legacy(site, settings)
+		except Exception as exc:
+			frappe.log_error(clean_error(exc, settings), f"Older-style backup clean-up failed for {site}")
+
+
 def _mark_deleted(name: str):
 	frappe.db.set_value(
 		"Site Backup",

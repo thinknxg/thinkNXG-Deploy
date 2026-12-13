@@ -904,3 +904,93 @@ class TestRestore(BackupTestBase):
 		rows = api.list_restores(self.site)
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(rows[0]["status"], "Completed")
+
+
+class TestLegacyCleanup(BackupTestBase):
+	def setUp(self):
+		super().setUp()
+		self.site = self.make_site("lg1")
+		self.upgrades = []
+		self.addCleanup(lambda: frappe.db.delete("Site Upgrade", {"site": self.site}))
+
+	def prune(self):
+		return service.prune_legacy(self.site)
+
+	def args(self):
+		return next(c for c in self.host.calls if c[1] == "prune_legacy")[2]
+
+	def test_uses_the_configured_number_and_reports_what_was_removed(self):
+		self.set_settings(legacy_retention=4)
+
+		def ops(site_doc, extra, timeout=3600):
+			self.host.calls.append((site_doc.site_url, extra["action"], dict(extra)))
+			return result_with(
+				{
+					"ok": True,
+					"removed": ["20260101000000", "20260102000000"],
+					"skipped": [],
+					"freed_bytes": 2048,
+				}
+			)
+
+		with patch.object(service, "_ops", ops):
+			out = self.prune()
+		self.assertEqual((out["removed"], out["freed_bytes"]), (["20260101000000", "20260102000000"], 2048))
+		self.assertEqual(self.args()["keep_count"], 4)
+		self.assertTrue(
+			frappe.db.exists("Backup Audit Log", {"action": "Retention Cleanup", "site": self.site})
+		)
+
+	def test_last_backup_and_the_latest_upgrade_backup_are_protected(self):
+		frappe.db.set_value(
+			"thinkNXG Site", self.site, "last_backup_path", "/home/bktlg1/backups/20260105000000"
+		)
+		self.assertEqual(service.protected_legacy_ids(self.site), ["20260105000000"])
+		frappe.get_doc(
+			{
+				"doctype": "Site Upgrade",
+				"site": self.site,
+				"status": "Completed",
+				"backup_path": "/home/bktlg1/backups/20260106000000",
+			}
+		).db_insert()
+		self.assertEqual(service.protected_legacy_ids(self.site), ["20260105000000", "20260106000000"])
+
+	def test_not_a_backup_path_is_ignored(self):
+		frappe.db.set_value("thinkNXG Site", self.site, "last_backup_path", "/home/x/backups/onsite")
+		self.assertEqual(service.protected_legacy_ids(self.site), [])
+
+	def test_sites_that_are_not_deployed_are_left_alone(self):
+		stopped = self.make_site("lg2", status="Stopped")
+		self.assertEqual(service.prune_legacy(stopped)["removed"], [])
+		self.assertEqual(self.host.calls, [])
+
+	def test_daily_job_continues_after_a_failing_site(self):
+		other = self.make_site("lg3")
+		self.host.fail_actions.add("prune_legacy")
+		with patch.object(service.frappe, "log_error") as log:
+			service.prune_legacy_all()
+		self.assertEqual(self.host.actions().count("prune_legacy"), 2)
+		self.assertTrue(any(other in str(c) for c in log.call_args_list))
+
+	def test_api_requires_site_access(self):
+		self.make_user_for_site()
+
+	def make_user_for_site(self):
+		email = "bklegacy@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "Lg",
+					"send_welcome_email": 0,
+					"roles": [{"role": "thinkNXG Deploy User"}],
+				}
+			).insert(ignore_permissions=True)
+		frappe.set_user(email)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				api.clean_old_backups(self.site)
+		finally:
+			frappe.set_user("Administrator")

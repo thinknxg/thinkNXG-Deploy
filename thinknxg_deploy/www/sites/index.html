@@ -93,6 +93,7 @@
                                             <button class="btn primary" :disabled="!!bk.starting" @click="startBackup('Onsite')">Back up now (onsite)</button>
                                             <button class="btn" :disabled="!!(bk.starting || !bk.overview.settings || !bk.overview.settings.offsite_configured)" @click="startBackup('Offsite')">Back up now (offsite)</button>
                                             <button class="btn" :disabled="!!(bk.starting || !bk.overview.settings || !bk.overview.settings.offsite_configured)" @click="startBackup('Both')">Both</button>
+                                            <button class="btn" @click="cleanOld()" title="Delete the oldest backups made by Back Up Now and before upgrades, beyond the number set in Backup Settings">Clean up old backups</button>
                                         </div>
                                     </div></div>
                                     <div class="card"><div class="card-body stack">
@@ -401,6 +402,11 @@
                     const r = await this.bkCall('start_backup', { site: this.drawer.name, backup_type: kind });
                     if (r) { toast('Backup queued', { type: 'success' }); await this.loadBackups(); }
                 } finally { this.bk.starting = false; }
+            },
+            async cleanOld() {
+                if (!confirm('Delete the oldest older-style backups of this site beyond the number set in Backup Settings? The newest one and any needed for an upgrade rollback are kept.')) return;
+                const r = await this.bkCall('clean_old_backups', { site: this.drawer.name });
+                if (r) toast(r.removed ? 'Removed ' + r.removed + ' old backup(s), freed ' + this.fmtSize(r.freed_bytes) : 'Nothing to clean up', { type: 'success' });
             },
             async verifyBackup(b) {
                 const r = await this.bkCall('verify_backup', { backup: b.name });

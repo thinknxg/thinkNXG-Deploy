@@ -288,3 +288,63 @@ class DeleteAndCleanTests(Workspace):
 		code, out = run("space", "--path", str(self.root / "newdir"))
 		self.assertEqual(code, 0)
 		self.assertGreater(out["free_mb"], 0)
+
+
+class PruneLegacyTests(Workspace):
+	IDS = ("20261201010101", "20261202010101", "20261203010101", "20261204010101", "20261205010101")
+
+	def setUp(self):
+		super().setUp()
+		self.backups = self.root / "backups"
+		for i in self.IDS:
+			d = self.backups / i
+			d.mkdir(parents=True)
+			(d / "db.sql.gz").write_bytes(b"x" * 100)
+		# things that must never be touched
+		(self.backups / "onsite" / BID).mkdir(parents=True)
+		(self.backups / "restore-staging").mkdir()
+		(self.backups / "notes").mkdir()
+		(self.backups / "20261299").mkdir()
+		(self.backups / "20261206010101").write_text("a file, not a folder")
+
+	def prune(self, keep=2, protect=""):
+		return run("prune-legacy", "--root", str(self.backups), "--keep", str(keep), "--protect", protect)
+
+	def test_keeps_the_newest_and_deletes_the_rest(self):
+		code, out = self.prune(2)
+		self.assertEqual(code, 0)
+		self.assertEqual(out["removed"], list(self.IDS[2::-1]))
+		self.assertEqual(out["freed_bytes"], 300)
+		left = sorted(p.name for p in self.backups.iterdir() if p.name[:2] == "20" and p.is_dir())
+		self.assertEqual(left, ["20261204010101", "20261205010101", "20261299"])
+
+	def test_protected_backups_survive(self):
+		code, out = self.prune(1, "20261201010101,20261203010101")
+		self.assertEqual(code, 0)
+		self.assertEqual(sorted(out["removed"]), ["20261202010101", "20261204010101"])
+		self.assertEqual(sorted(out["skipped"]), ["20261201010101", "20261203010101"])
+		self.assertTrue((self.backups / "20261201010101").exists())
+
+	def test_other_folders_and_files_are_never_touched(self):
+		self.prune(1)
+		for name in ("onsite", "restore-staging", "notes", "20261299", "20261206010101"):
+			self.assertTrue((self.backups / name).exists(), name)
+		self.assertTrue((self.backups / "onsite" / BID).exists())
+
+	def test_symlinked_folders_are_not_followed(self):
+		outside = self.root / "outside"
+		outside.mkdir()
+		(outside / "keep.txt").write_text("precious")
+		(self.backups / "20261100000000").symlink_to(outside)
+		self.prune(1)
+		self.assertTrue((outside / "keep.txt").exists())
+
+	def test_invalid_arguments_are_refused(self):
+		self.assertEqual(self.prune(0)[0], 1)
+		self.assertEqual(self.prune(2, "../etc")[0], 1)
+		self.assertEqual(len([p for p in self.backups.iterdir() if p.name in self.IDS]), 5)
+
+	def test_nothing_to_prune_and_missing_folder(self):
+		self.assertEqual(self.prune(10)[1]["removed"], [])
+		code, out = run("prune-legacy", "--root", str(self.root / "none"), "--keep", "3")
+		self.assertEqual((code, out["removed"]), (0, []))

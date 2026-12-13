@@ -17,6 +17,7 @@
 		"onsite_enabled",
 		"onsite_interval_hours",
 		"onsite_retention",
+		"legacy_retention",
 		"offsite_section",
 		"offsite_enabled",
 		"offsite_interval_hours",
@@ -118,6 +119,13 @@
 			"fieldtype": "Int",
 			"label": "Maximum onsite backups to keep per site",
 			"default": "7"
+		},
+		{
+			"fieldname": "legacy_retention",
+			"fieldtype": "Int",
+			"label": "Older-style backups to keep per site",
+			"default": "3",
+			"description": "Backups made by Back Up Now, before upgrades and before migrating. The oldest are deleted daily, from the server and the site's container volume. The newest one and the one a rollback needs are always kept."
 		},
 		{
 			"fieldname": "offsite_section",

@@ -41,6 +41,12 @@ The `site_config` backup that `bench backup` also writes contains the site's enc
 
 Retention is per site and applies to onsite copies only. Offsite objects are removed by **Delete** (UI/API) or by your bucket lifecycle rules (see below).
 
+### Older-style backups (Back Up Now, before upgrades and migrations)
+
+The **Back Up Now** button and the automatic backups before upgrades and migrations write folders named `/home/<bench>/backups/<14 digits>` on the server, and a second copy in the site's container volume (`sites/thinknxg-backups/`). These are separate from the scheduled backups above and used to grow without limit.
+
+*Older-style backups to keep per site* (default 3) controls them. Once a day the oldest are deleted from both places. Always kept: the newest ones up to the limit, the site's last Back Up Now backup, and the backup of the latest or any unfinished upgrade (so a rollback still works). Only folders with a 14-digit name are touched; scheduled backups, staging and restore folders are never affected. **Clean up old backups** in the Backups tab runs the same clean-up immediately, and each run is written to the audit log with the space freed.
+
 ## Offsite workflow
 
 DB dump → public files → private files → gzip → upload → verify → record → clean up.
@@ -63,6 +69,7 @@ Transient storage errors (timeouts, 5xx, connection resets) are retried inside t
 | Onsite enabled / interval | on / 24 h |
 | Offsite enabled / interval | **off** / 24 h |
 | Onsite retention per site | 7 |
+| Older-style backups to keep per site | 3 |
 | Retry attempts / backoff | 3 / 15 min (grows each attempt) |
 | Compression | gzip |
 | Verify after backup | on |
