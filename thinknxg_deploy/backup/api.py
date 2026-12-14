@@ -223,6 +223,7 @@ def site_overview(site: str) -> dict:
 		"onsite_interval_hours": settings.onsite_interval_hours,
 		"offsite_interval_hours": settings.offsite_interval_hours,
 		"onsite_retention": settings.onsite_retention,
+		"offsite_retention": settings.offsite_retention,
 		"offsite_configured": bool(settings.bucket and settings.access_key),
 	}
 	return data

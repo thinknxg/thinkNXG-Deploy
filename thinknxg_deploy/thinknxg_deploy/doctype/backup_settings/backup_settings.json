@@ -21,6 +21,7 @@
 		"offsite_section",
 		"offsite_enabled",
 		"offsite_interval_hours",
+		"offsite_retention",
 		"storage_provider",
 		"endpoint_url",
 		"region",
@@ -144,6 +145,13 @@
 			"fieldtype": "Int",
 			"label": "Offsite frequency (hours)",
 			"default": "24"
+		},
+		{
+			"fieldname": "offsite_retention",
+			"fieldtype": "Int",
+			"label": "Offsite backups to keep per site",
+			"default": "7",
+			"description": "After each successful offsite backup, the oldest ones beyond this number are deleted from the bucket. The newest backup is always kept. This is separate from the bucket's own version lifecycle rules."
 		},
 		{
 			"fieldname": "storage_provider",

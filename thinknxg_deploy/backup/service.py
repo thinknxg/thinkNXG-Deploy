@@ -240,14 +240,13 @@ def _execute(doc, settings):
 		frappe.db.rollback()
 		_fail(doc, exc, settings)
 		return
-	if doc.backup_type == "Onsite":
-		try:
-			apply_retention(doc.site, settings, site_doc)
-		except Exception:
-			frappe.log_error(
-				redact(frappe.get_traceback(), [x for x in _secrets(settings) if x]), "Backup retention"
-			)
-		frappe.db.commit()
+	try:
+		apply_retention(doc.site, settings, site_doc, doc.backup_type)
+	except Exception:
+		frappe.log_error(
+			redact(frappe.get_traceback(), [x for x in _secrets(settings) if x]), "Backup retention"
+		)
+	frappe.db.commit()
 
 
 def _fail(doc, exc, settings, interrupted: bool = False):
@@ -407,37 +406,53 @@ def _retry(fn, attempts: int = 3):
 
 
 # ---------------------------------------------------------------- retention
-def apply_retention(site: str, settings=None, site_doc=None) -> list[str]:
-	"""Delete the oldest onsite backups beyond the limit. Per site, never the latest good one."""
+def apply_retention(site: str, settings=None, site_doc=None, backup_type: str = "Onsite") -> list[str]:
+	"""Delete the oldest backups of one type beyond the limit. Per site, never the latest good one."""
 	settings = settings or get_settings()
-	site_doc = site_doc or _site(site)
-	keep = max(cint(settings.onsite_retention), 1)
+	offsite = backup_type == "Offsite"
+	keep = max(cint(settings.offsite_retention if offsite else settings.onsite_retention), 1)
 	rows = frappe.get_all(
 		"Site Backup",
-		filters={"site": site, "backup_type": "Onsite", "status": "Completed"},
+		filters={"site": site, "backup_type": backup_type, "status": "Completed"},
 		fields=["name", "backup_id", "status", "in_use", "completed_at", "creation"],
 	)
 	for r in rows:
 		r["completed_at"] = get_datetime(r["completed_at"] or r["creation"])
+	prunable = policy.select_prunable(rows, keep)
+	if not prunable:
+		return []
+	if not offsite:
+		site_doc = site_doc or _site(site)
+	storage = get_storage(settings) if offsite else None
 	removed = []
-	for row in policy.select_prunable(rows, keep):
+	for row in prunable:
 		fresh = frappe.db.get_value("Site Backup", row["name"], ["in_use", "status"], as_dict=True)
 		if not fresh or fresh.in_use or fresh.status != "Completed":
 			continue
 		try:
-			_ops(
-				site_doc, {"action": "delete", "target": "onsite", "backup_id": row["backup_id"]}, timeout=900
-			)
+			if offsite:
+				doc = frappe.get_doc("Site Backup", row["name"])
+				for key in COMPONENTS:
+					obj = doc.get(f"{FIELD[key]}_key")
+					if obj:
+						storage.delete(obj)
+			else:
+				_ops(
+					site_doc,
+					{"action": "delete", "target": "onsite", "backup_id": row["backup_id"]},
+					timeout=900,
+				)
 		except Exception as exc:
 			frappe.log_error(clean_error(exc, settings), f"Retention could not delete {row['name']}")
 			continue
 		_mark_deleted(row["name"])
-		audit("Retention Cleanup", site, row["name"], f"kept the newest {keep}")
+		audit("Retention Cleanup", site, row["name"], f"{backup_type}: kept the newest {keep}")
 		removed.append(row["name"])
-	try:
-		_ops(site_doc, {"action": "clean", "target": "onsite", "older_than_hours": 24}, timeout=600)
-	except Exception:
-		pass
+	if not offsite:
+		try:
+			_ops(site_doc, {"action": "clean", "target": "onsite", "older_than_hours": 24}, timeout=600)
+		except Exception:
+			pass
 	return removed
 
 

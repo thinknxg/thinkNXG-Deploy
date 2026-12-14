@@ -204,8 +204,8 @@ class BackupTestBase(IntegrationTestCase):
 		service.run_backup(name)
 		return frappe.get_doc("Site Backup", name)
 
-	def completed(self, site, n, hours_apart=24, in_use=0):
-		"""Insert n completed onsite backups, oldest first."""
+	def completed(self, site, n, hours_apart=24, in_use=0, backup_type="Onsite"):
+		"""Insert n completed backups of one type, oldest first."""
 		names = []
 		for i in range(n):
 			stamp = now_datetime() - timedelta(hours=hours_apart * (n - i))
@@ -215,10 +215,13 @@ class BackupTestBase(IntegrationTestCase):
 					"site": site,
 					"site_url": frappe.db.get_value("thinkNXG Site", site, "site_url"),
 					"bench_name": frappe.db.get_value("thinkNXG Site", site, "bench_name"),
-					"backup_type": "Onsite",
+					"backup_type": backup_type,
 					"status": "Completed",
 					"trigger": "Scheduled",
 					"backup_id": f"2026-01-{i + 1:02d}_020000",
+					"db_key": f"backups/x/2026/01/{i + 1:02d}/database.sql.gz",
+					"public_key": f"backups/x/2026/01/{i + 1:02d}/public-files.tar.gz",
+					"private_key": f"backups/x/2026/01/{i + 1:02d}/private-files.tar.gz",
 					"db_status": "Completed",
 					"public_status": "Completed",
 					"private_status": "Completed",
@@ -492,6 +495,56 @@ class TestRetention(BackupTestBase):
 		self.completed(a, 4)
 		self.backup(a)  # 5th completed; limit 3
 		self.assertEqual(frappe.db.count("Site Backup", {"site": a, "status": "Completed"}), 3)
+
+
+class TestOffsiteRetention(BackupTestBase):
+	def setUp(self):
+		super().setUp()
+		self.set_settings(
+			offsite_enabled=1, bucket="bk-test", access_key="AK", offsite_retention=2, onsite_retention=5
+		)
+
+	def test_oldest_offsite_backups_are_deleted_from_the_bucket(self):
+		a = self.make_site("fr1")
+		names = self.completed(a, 4, backup_type="Offsite")
+		onsite = self.completed(a, 3)
+		removed = service.apply_retention(a, backup_type="Offsite")
+		self.assertEqual(set(removed), set(names[:2]))
+		self.assertEqual(len(self.storage.deleted), 6)  # three objects per backup
+		self.assertTrue(all("/01/" in k or "/02/" in k for k in self.storage.deleted))
+		for n in names[:2]:
+			self.assertEqual(frappe.db.get_value("Site Backup", n, "status"), "Deleted")
+		for n in names[2:] + onsite:
+			self.assertEqual(frappe.db.get_value("Site Backup", n, "status"), "Completed")
+		self.assertEqual(self.host.actions(), [])  # nothing on the server was touched
+
+	def test_a_storage_error_keeps_the_record(self):
+		a = self.make_site("fr2")
+		names = self.completed(a, 3, backup_type="Offsite")
+
+		def boom(key):
+			raise StorageError("down")
+
+		self.storage.delete = boom
+		self.assertEqual(service.apply_retention(a, backup_type="Offsite"), [])
+		self.assertEqual(frappe.db.get_value("Site Backup", names[0], "status"), "Completed")
+
+	def test_offsite_backup_in_use_and_the_latest_are_kept(self):
+		a = self.make_site("fr3")
+		names = self.completed(a, 4, backup_type="Offsite")
+		frappe.db.set_value("Site Backup", names[0], "in_use", 1)
+		self.set_settings(offsite_retention=1)
+		removed = service.apply_retention(a, backup_type="Offsite")
+		self.assertNotIn(names[0], removed)
+		self.assertNotIn(names[-1], removed)
+
+	def test_retention_runs_after_a_successful_offsite_backup(self):
+		a = self.make_site("fr4")
+		self.completed(a, 3, backup_type="Offsite")
+		self.backup(a, "Offsite")
+		self.assertEqual(
+			frappe.db.count("Site Backup", {"site": a, "backup_type": "Offsite", "status": "Completed"}), 2
+		)
 
 
 class TestOffsiteBackup(BackupTestBase):

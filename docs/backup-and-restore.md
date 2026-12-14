@@ -39,7 +39,7 @@ The `site_config` backup that `bench backup` also writes contains the site's enc
 
 *Maximum number of onsite backups to retain per site* (default 7) deletes only the oldest completed backups of that site beyond the limit. It never deletes the newest successful backup, a backup that a restore is using (`in_use`), another site's backups, failed or running backups, or a backup whose files could not be removed (the record is kept and retried next time).
 
-Retention is per site and applies to onsite copies only. Offsite objects are removed by **Delete** (UI/API) or by your bucket lifecycle rules (see below).
+Offsite copies have their own limit, *Offsite backups to keep per site* (default 7). After every successful offsite backup the oldest ones beyond it are deleted from the bucket (all three objects of a backup), by the same rules: never the newest, never one a restore is using, and a failed delete keeps the record and retries next time. Both limits count only completed backups of that type, per site.
 
 ### Older-style backups (Back Up Now, before upgrades and migrations)
 
@@ -69,6 +69,7 @@ Transient storage errors (timeouts, 5xx, connection resets) are retried inside t
 | Onsite enabled / interval | on / 24 h |
 | Offsite enabled / interval | **off** / 24 h |
 | Onsite retention per site | 7 |
+| Offsite backups to keep per site | 7 |
 | Older-style backups to keep per site | 3 |
 | Retry attempts / backoff | 3 / 15 min (grows each attempt) |
 | Compression | gzip |
@@ -153,7 +154,7 @@ aws s3api put-bucket-lifecycle-configuration --bucket my-backups --lifecycle-con
 
 On Hetzner Object Storage, enable versioning and add the same rule with any S3 client that can set lifecycle configuration (`aws s3api ... --endpoint-url https://fsn1.your-objectstorage.com`), after checking in the Hetzner documentation that the features are available for your bucket.
 
-If you also want old *current* backups to expire in the bucket, add a separate `Expiration` rule yourself. The app does not delete offsite objects automatically, so without one, offsite backups stay until deleted from the UI/API.
+The app deletes old offsite backups itself (*Offsite backups to keep per site*), so a bucket `Expiration` rule is optional. If you add one as a second safety net, make its age longer than interval × the number you keep, or it may remove backups the app still lists.
 
 ## Manual backups
 
@@ -235,6 +236,6 @@ Logs: the `Site Backup` log and error fields, `Restore Run` log, `Backup Audit L
 
 ## Limits
 
-- Offsite objects are not expired automatically; use bucket lifecycle rules or **Delete**.
+- Offsite retention counts backups, not days; with a 24 h interval and a limit of 3 you keep about three days.
 - Onsite copies live on the same server as the site; they do not protect against losing the server. Use offsite for that.
 - Not tested against live AWS or Hetzner accounts (see Provider limitations).
