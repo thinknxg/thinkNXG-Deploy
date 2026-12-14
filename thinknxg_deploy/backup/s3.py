@@ -108,19 +108,31 @@ class Storage:
 			import boto3
 			from botocore.config import Config
 
+			options = {
+				"signature_version": "s3v4",
+				"s3": {"addressing_style": self._addressing()},
+				"connect_timeout": self.cfg.connect_timeout,
+				"read_timeout": self.cfg.read_timeout,
+				"retries": {"max_attempts": 5, "mode": "standard"},
+			}
+			try:
+				# Recent botocore adds checksum headers to every upload by default. AWS accepts
+				# them; Hetzner and most other S3-compatible stores answer InvalidArgument
+				# (and the server-side PUT of a presigned part could not satisfy them anyway).
+				config = Config(
+					**options,
+					request_checksum_calculation="when_required",
+					response_checksum_validation="when_required",
+				)
+			except TypeError:  # older botocore does not add them
+				config = Config(**options)
 			self._client = boto3.client(
 				"s3",
 				endpoint_url=self.cfg.endpoint_url or None,
 				region_name=self.cfg.region or None,
 				aws_access_key_id=self.cfg.access_key,
 				aws_secret_access_key=self.cfg.secret_key,
-				config=Config(
-					signature_version="s3v4",
-					s3={"addressing_style": self._addressing()},
-					connect_timeout=self.cfg.connect_timeout,
-					read_timeout=self.cfg.read_timeout,
-					retries={"max_attempts": 5, "mode": "standard"},
-				),
+				config=config,
 			)
 		return self._client
 

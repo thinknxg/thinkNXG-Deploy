@@ -350,3 +350,35 @@ class PipelineTests(unittest.TestCase):
 		bad = s3.Storage(s3.S3Config(**{**self.config.__dict__, "bucket": "does-not-exist-bucket"}))
 		with self.assertRaises(s3.StorageError):
 			bad.test_connection()
+
+
+class ChecksumTests(unittest.TestCase):
+	def test_checksums_are_only_sent_when_required(self):
+		"""Hetzner and other S3-compatible stores reject the default checksum headers."""
+		config = cfg(
+			provider="Hetzner Object Storage",
+			endpoint_url="https://fsn1.your-objectstorage.com",
+			region="fsn1",
+		)
+		conf = s3.Storage(config).client.meta.config
+		self.assertEqual(conf.request_checksum_calculation, "when_required")
+		self.assertEqual(conf.response_checksum_validation, "when_required")
+
+	def test_create_multipart_upload_sends_no_checksum_headers(self):
+		sent = {}
+		config = cfg(
+			provider="Hetzner Object Storage",
+			endpoint_url="https://fsn1.your-objectstorage.com",
+			region="fsn1",
+		)
+		client = s3.Storage(config).client
+
+		def capture(request, **_):
+			sent.update({k.lower(): v for k, v in request.headers.items()})
+			raise RuntimeError("stop")
+
+		client.meta.events.register("before-send.s3.CreateMultipartUpload", capture)
+		with self.assertRaises(Exception):
+			client.create_multipart_upload(Bucket="backups-bucket", Key="k")
+		self.assertNotIn("x-amz-checksum-algorithm", sent)
+		self.assertNotIn("x-amz-sdk-checksum-algorithm", sent)
