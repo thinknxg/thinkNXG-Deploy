@@ -22,7 +22,7 @@
         {% for l in logs %}
         <tr>
             <td class="cell-main">{{ l.operation }}</td>
-            <td class="muted">{{ l.server_name or "—" }}</td>
+            <td class="muted">{{ l.server_label or l.server_name or "—" }}</td>
             <td class="muted">{{ l.site_name or l.bench_name or "—" }}</td>
             <td>{{ badge("ok" if l.status == "Success" else "bad" if l.status in ("Failed", "Unreachable") else "info run", l.status) }}</td>
             <td class="mono">{{ l.rc if l.rc is not none else "—" }}</td>

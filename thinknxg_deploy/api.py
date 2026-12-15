@@ -546,6 +546,12 @@ def check_stack(
 # ---------------------------------------------------------------------------
 
 
+def overview_labels(names):
+	from thinknxg_deploy.thinknxg_deploy.utils.overview import server_labels
+
+	return server_labels(names)
+
+
 @frappe.whitelist()
 def get_my_sites() -> list[dict]:
 	"""Sites visible to the current user with their apps and maintenance state."""
@@ -571,7 +577,9 @@ def get_my_sites() -> list[dict]:
 		order_by="modified desc",
 		limit_page_length=200,
 	)
+	labels = overview_labels({s["server_name"] for s in sites if s.get("server_name")})
 	for site in sites:
+		site["server_label"] = labels.get(site["server_name"], site["server_name"])
 		site["apps"] = frappe.get_all(
 			"App Install Item",
 			filters={"parent": site["name"], "parenttype": "thinkNXG Site"},

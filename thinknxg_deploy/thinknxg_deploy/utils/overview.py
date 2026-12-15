@@ -53,6 +53,15 @@ def server_status(status: str | None) -> tuple[str, str]:
 	return SERVER_STATUS.get(status or "", (status or "Unverified", ""))
 
 
+def server_labels(names=None) -> dict[str, str]:
+	"""Server ID -> the name the user gave it (the ID when none was set)."""
+	filters = {"name": ["in", list(names)]} if names else {}
+	if names is not None and not names:
+		return {}
+	rows = frappe.get_all("Server", filters=filters, fields=["name", "server_name", "server_ip"])
+	return {r.name: (r.server_name or r.server_ip or r.name) for r in rows}
+
+
 def servers() -> list[dict]:
 	rows = frappe.get_all(
 		"Server",
@@ -125,8 +134,10 @@ def sites() -> list[dict]:
 		order_by="modified desc",
 		limit_page_length=500,
 	)
+	labels = server_labels({r.server_name for r in rows if r.server_name})
 	for r in rows:
 		r["badge"] = SITE_STATUS.get(r.status, "")
+		r["server_label"] = labels.get(r.server_name, r.server_name)
 	return rows
 
 
@@ -145,6 +156,7 @@ def _mark_stalled(rows: list[dict]) -> None:
 
 def deployments(limit: int = 200) -> list[dict]:
 	"""Site upgrades, first deployments and image builds as one list, newest first."""
+	labels = server_labels()
 	out = []
 	for r in frappe.get_list(
 		"Site Upgrade",
@@ -158,7 +170,7 @@ def deployments(limit: int = 200) -> list[dict]:
 				"doctype": "Site Upgrade",
 				"name": r.name,
 				"target": r.site,
-				"server": r.server_name,
+				"server": labels.get(r.server_name, r.server_name),
 				"status": r.status,
 				"badge": RUN_STATUS.get(r.status, ""),
 				"started": r.started_at or r.creation,
@@ -177,7 +189,7 @@ def deployments(limit: int = 200) -> list[dict]:
 				"doctype": "Custom Image",
 				"name": r.name,
 				"target": r.name,
-				"server": r.server_name,
+				"server": labels.get(r.server_name, r.server_name),
 				"status": r.build_status,
 				"badge": RUN_STATUS.get(r.build_status, ""),
 				"started": r.creation,
@@ -198,7 +210,7 @@ def deployments(limit: int = 200) -> list[dict]:
 				"doctype": "thinkNXG Site",
 				"name": r.name,
 				"target": r.site_url or r.name,
-				"server": r.server_name,
+				"server": labels.get(r.server_name, r.server_name),
 				"status": "Successful" if r.status == "Deployed" else r.status,
 				"badge": "ok" if r.status == "Deployed" else SITE_STATUS.get(r.status, ""),
 				"started": r.last_deployed_at,

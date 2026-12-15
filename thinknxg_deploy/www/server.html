@@ -13,6 +13,7 @@
     </div>
     <div class="actions">
         {% if can_write %}
+        <button class="btn" id="btn-rename">{{ ic("pencil", 16) }} Rename</button>
         <button class="btn" id="btn-prepare">{{ ic("shield-check", 16) }} Prepare server</button>
         <button class="btn" id="btn-scan">{{ ic("search", 16) }} Scan for sites</button>
         {% endif %}
@@ -185,6 +186,15 @@
         this.disabled = true; toast("Preparing server…", { type: "info" });
         try { var r = (await frappe_call(M + "prepare_server", { server_name: SERVER })).message || {}; toast(r.message || "Done", { type: r.status === "error" ? "danger" : "success" }); }
         finally { this.disabled = false; }
+    });
+    var ren = $("#btn-rename");
+    if (ren) ren.addEventListener("click", async function () {
+        var current = {{ (server.server_name or server.server_ip) | tojson }};
+        var name = prompt("Name for this server", current);
+        if (name === null || !name.trim() || name.trim() === current) return;
+        this.disabled = true;
+        try { await frappe_call(M + "rename_server", { server_name: SERVER, new_name: name.trim() }); location.reload(); }
+        catch (e) { this.disabled = false; }
     });
     var scan = $("#btn-scan");
     if (scan) scan.addEventListener("click", async function () {

@@ -35,7 +35,7 @@
                         <td><a class="cell-main" :href="`https://${site.site_url}`" target="_blank" rel="noopener" x-text="site.site_url"></a>
                             <div class="cell-sub" x-text="`${site.apps.length} app(s)`"></div></td>
                         <td><span class="badge" :class="badgeClass(site.status)" x-text="site.status"></span></td>
-                        <td class="muted" x-text="site.server_name"></td>
+                        <td class="muted" x-text="site.server_label || site.server_name"></td>
                         <td class="muted" x-text="[site.version_label || site.frappe_version || '-', site.framework_version_installed].filter(Boolean).join(' · ')"></td>
                         <td><span class="badge" :class="site.updates_available ? 'info' : 'ok'" x-text="site.updates_available ? 'Available' : 'Up to date'"></span></td>
                         <td class="muted" x-text="site.last_backup_at || 'Never'"></td>
@@ -50,7 +50,7 @@
         <aside class="drawer" x-show="drawer">
             <template x-if="drawer">
                 <div style="display:flex;flex-direction:column;height:100%">
-                    <div class="drawer-head"><div><b x-text="drawer.site_url"></b><div class="cell-sub" x-text="`${drawer.server_name} · ${drawer.status}`"></div></div>
+                    <div class="drawer-head"><div><b x-text="drawer.site_url"></b><div class="cell-sub" x-text="`${drawer.server_label || drawer.server_name} · ${drawer.status}`"></div></div>
                         <button class="icon-btn" @click="drawer = null" aria-label="Close">✕</button></div>
                     <div class="drawer-body">
                         <div class="tabs" role="tablist">
@@ -193,7 +193,7 @@
                             </template>
                         </div>
                         <div x-show="tab === 'domain'">
-                            <dl class="kv"><dt>Domain</dt><dd x-text="drawer.site_url"></dd><dt>Server</dt><dd x-text="drawer.server_name"></dd></dl>
+                            <dl class="kv"><dt>Domain</dt><dd x-text="drawer.site_url"></dd><dt>Server</dt><dd x-text="drawer.server_label || drawer.server_name"></dd></dl>
                             <p class="help" style="margin-top:12px">Check DNS and SSL for all domains on the <a href="/domains" style="text-decoration:underline">Domains</a> page.</p>
                         </div>
                         <div x-show="tab === 'deployments'">
@@ -223,7 +223,7 @@
                     <a :href="`https://${site.site_url}`" target="_blank" rel="noopener"
                         class="text-base font-semibold text-gray-900 hover:underline" x-text="site.site_url"></a>
                     <p class="text-xs text-gray-500 mt-1"
-                        x-text="`${site.version_label || site.frappe_version || ''} · ${site.framework_app || 'thinkNXG'} ${site.framework_version_installed || ''} · ${site.server_name}`"></p>
+                        x-text="`${site.version_label || site.frappe_version || ''} · ${site.framework_app || 'thinkNXG'} ${site.framework_version_installed || ''} · ${site.server_label || site.server_name}`"></p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="text-xs px-2 py-1 rounded-full" :class="statusClass(site.status)" x-text="site.status"></span>
@@ -329,7 +329,7 @@
             setView(v) { this.view = v; try { localStorage.setItem('tnx-sites-view', v); } catch (e) { } },
             filtered() {
                 const q = this.q.trim().toLowerCase();
-                return q ? this.sites.filter(s => (s.site_url + ' ' + s.server_name + ' ' + s.status).toLowerCase().includes(q)) : this.sites;
+                return q ? this.sites.filter(s => (s.site_url + ' ' + (s.server_label || '') + ' ' + s.server_name + ' ' + s.status).toLowerCase().includes(q)) : this.sites;
             },
             badgeClass(status) {
                 if (['Deployed', 'Completed', 'Success'].includes(status)) return 'ok';

@@ -15,7 +15,7 @@ def get_context(context):
 			{
 				"domain": s.site_url,
 				"site": s.name,
-				"server": s.server_name,
+				"server": s.server_label,
 				"ip": ips.get(s.server_name, ""),
 				"ssl": bool(s.ssl_enabled),
 				"status": s.status,

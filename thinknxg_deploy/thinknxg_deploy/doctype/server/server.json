@@ -106,7 +106,9 @@
 			"fieldtype": "Data",
 			"label": "Server Name",
 			"placeholder": "My Development Server",
-			"unique": 1
+			"unique": 1,
+			"description": "The name shown for this server everywhere. You can change it at any time; the ID (SERVER-xxxxx) stays the same.",
+			"reqd": 0
 		},
 		{
 			"fieldname": "traefik_configuration_section",
@@ -277,5 +279,6 @@
 	"sort_field": "creation",
 	"sort_order": "DESC",
 	"states": [],
-	"title_field": "server_ip"
+	"title_field": "server_name",
+	"search_fields": "server_name,server_ip"
 }

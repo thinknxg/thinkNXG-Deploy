@@ -2,6 +2,7 @@ import math
 
 import frappe
 
+from thinknxg_deploy.thinknxg_deploy.utils.overview import server_labels
 from thinknxg_deploy.thinknxg_deploy.utils.web import require_login, ui_context
 
 PAGE_LENGTH = 25
@@ -44,11 +45,14 @@ def get_context(context):
 		limit_start=(page - 1) * PAGE_LENGTH,
 		limit_page_length=PAGE_LENGTH,
 	)
+	labels = server_labels({log.server_name for log in logs if log.server_name})
+	for log in logs:
+		log["server_label"] = labels.get(log.server_name, log.server_name)
 	context.logs = logs
 	context.logs_json = [
 		{
 			"name": log.name,
-			"title": f"{log.operation} · {log.server_name or ''}",
+			"title": f"{log.operation} · {log.server_label or ''}",
 			"status": log.status,
 			"when": str(log.executed_on),
 			"stdout": log.stdout_tail or "",

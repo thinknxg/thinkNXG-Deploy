@@ -45,8 +45,13 @@ class Server(Document):
 		if not self.traefik_email:
 			self.traefik_email = frappe.session.user
 		self.created_by = frappe.session.user
-		if self.name:
-			self.server_name = self.name
+		self.server_name = " ".join((self.server_name or "").split())
+		if not self.server_name:
+			self.server_name = self.server_ip or self.name
+		if frappe.db.exists("Server", {"server_name": self.server_name, "name": ["!=", self.name]}):
+			frappe.throw(
+				_("Another server is already named {0}. Pick a different name.").format(self.server_name)
+			)
 
 	@staticmethod
 	def _read_local_public_key() -> str | None:
@@ -226,6 +231,21 @@ class Server(Document):
 			)
 
 		return response
+
+
+@frappe.whitelist(methods=["POST"])
+def rename_server(server_name: str, new_name: str) -> dict:
+	"""Give a server the name shown everywhere in the app. Its ID and links do not change."""
+	doc = frappe.get_doc("Server", server_name)
+	doc.check_permission("write")
+	new_name = " ".join((new_name or "").split())
+	if not new_name:
+		frappe.throw(_("Enter a name."))
+	if len(new_name) > 140:
+		frappe.throw(_("The name can have at most 140 characters."))
+	doc.server_name = new_name
+	doc.save()
+	return {"name": doc.name, "server_name": doc.server_name}
 
 
 @frappe.whitelist()
