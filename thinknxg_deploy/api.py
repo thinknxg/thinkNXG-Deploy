@@ -13,6 +13,7 @@ import subprocess
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from thinknxg_deploy.stack import catalog
 from thinknxg_deploy.stack.compat import sort_tags
@@ -646,6 +647,99 @@ def restart_site(site: str) -> dict:
 		return {"status": "success" if ok else "error", "message": result.get("message", "")}
 	except Exception as e:
 		return {"status": "error", "message": redact(str(e))}
+
+
+def _site_call(site: str, method: str, **kwargs) -> dict:
+	"""Run a site action for the web UI: errors come back as a message, never as a traceback."""
+	try:
+		return getattr(frappe.get_doc("thinkNXG Site", site), method)(**kwargs)
+	except frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.db.rollback()
+		message = redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]
+		return {"status": "error", "message": message}
+
+
+@frappe.whitelist()
+def ssl_prerequisites(site: str) -> dict:
+	return _site_call(site, "ssl_prerequisites")
+
+
+@frappe.whitelist()
+def ssl_check_certificate(site: str) -> dict:
+	return _site_call(site, "ssl_check_certificate")
+
+
+@frappe.whitelist(methods=["POST"])
+def set_site_ssl(site: str, enable: int = 1, skip_checks: int = 0) -> dict:
+	frappe.only_for("System Manager")
+	return _site_call(site, "set_ssl", enable=enable, skip_checks=skip_checks)
+
+
+@frappe.whitelist()
+def ssl_diagnostics(site: str) -> dict:
+	return _site_call(site, "ssl_diagnostics")
+
+
+@frappe.whitelist(methods=["POST"])
+def set_certificate_email(server: str, email: str) -> dict:
+	frappe.only_for("System Manager")
+	from thinknxg_deploy.thinknxg_deploy.doctype.server.server import set_certificate_email as run
+
+	try:
+		return run(server, email)
+	except frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.db.rollback()
+		return {"status": "error", "message": redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]}
+
+
+PASSWORD_MIN, PASSWORD_MAX = 12, 128
+
+
+def check_new_password(password: str, confirm: str) -> str | None:
+	"""Why a new Administrator password is not acceptable, or None."""
+	if not password or password != confirm:
+		return _("The two passwords do not match.")
+	if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
+		return _("The password needs {0} to {1} characters.").format(PASSWORD_MIN, PASSWORD_MAX)
+	if any(c in password for c in "\n\r\x00") or password != password.strip():
+		return _("The password cannot start or end with a space or contain line breaks.")
+	if not (
+		re.search(r"[a-z]", password) and re.search(r"[A-Z]", password) and re.search(r"[0-9]", password)
+	):
+		return _("Use lower case letters, upper case letters and digits.")
+	return None
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=10, seconds=600)
+def change_admin_password(site: str, new_password: str, confirm_password: str) -> dict:
+	"""Set the Administrator password of a deployed site (System Manager only).
+
+	The password is sent over TLS in the request body, handed to the site without ever appearing
+	in a command line or log, and is never returned. A generated password is created in the
+	browser, so it is not known to the server before it is chosen."""
+	frappe.only_for("System Manager")
+	doc = frappe.get_doc("thinkNXG Site", site)
+	doc.check_permission("write")
+	secrets = [new_password, confirm_password]
+	for key in ("new_password", "confirm_password"):  # keep it out of anything that logs the request
+		if key in frappe.local.form_dict:
+			frappe.local.form_dict[key] = ""
+	try:
+		problem = check_new_password(new_password, confirm_password)
+		if problem:
+			return {"status": "error", "message": problem}
+		doc.set_admin_password(new_password)
+	except Exception as e:
+		frappe.db.rollback()
+		return {"status": "error", "message": redact(frappe.utils.cstr(e), secrets)[:500]}
+	doc.add_comment("Info", _("Administrator password changed by {0}.").format(frappe.session.user))
+	frappe.db.commit()
+	return {"status": "success", "message": _("The Administrator password was changed.")}
 
 
 @frappe.whitelist(methods=["POST"])

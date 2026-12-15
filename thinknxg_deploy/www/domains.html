@@ -19,7 +19,7 @@
         <tr>
             <td><a class="cell-main" href="https://{{ d.domain }}" target="_blank" rel="noopener">{{ d.domain }}</a><div class="cell-sub">{{ d.site }}</div></td>
             <td class="mono">{{ d.ip or "—" }}</td>
-            <td data-v="{{ 'On' if d.ssl else 'Off' }}">{{ badge("ok", "HTTPS") if d.ssl else badge("warn", "No SSL") }}</td>
+            <td data-v="{{ 'On' if d.ssl else 'Off' }}">{{ badge("ok", "HTTPS") if d.ssl else badge("warn", "No SSL") }}{% if d.ssl and d.cert %}<div class="cell-sub">{{ d.cert }}{% if d.expires %} · until {{ d.expires }}{% endif %}</div>{% endif %}</td>
             <td>{{ badge(d.badge, d.status) }}</td>
             <td>{% if d.ip %}<button class="btn sm" data-dns="{{ d.domain }}" data-ip="{{ d.ip }}">Check DNS</button><span class="help" data-dns-out></span>{% endif %}</td>
         </tr>
@@ -36,7 +36,7 @@
 <aside class="card"><div class="card-head"><h2>Domain and SSL setup</h2></div><div class="card-body stack">
     <div><b>1. Point DNS</b><p class="help">Create an <span class="mono">A</span> record for the domain that points to the server IP shown in the table.</p></div>
     <div><b>2. Wait for propagation</b><p class="help">Use <i>Check DNS</i>. It resolves the domain from this deployment manager.</p></div>
-    <div><b>3. HTTPS</b><p class="help">When SSL is enabled for an application, certificates are requested through Traefik once the domain resolves to the server.</p></div>
+    <div><b>3. HTTPS</b><p class="help">When HTTPS is enabled for an application, a free Let's Encrypt certificate is requested through Traefik once the domain resolves to the server. Open the application and use its Domain tab to check requirements, enable HTTPS, see the certificate status and troubleshoot.</p></div>
 </div></aside>
 </div>
 {% endblock %}

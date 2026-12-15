@@ -14,6 +14,11 @@
 		"framework_app",
 		"is_custom",
 		"ssl_enabled",
+		"ssl_status",
+		"ssl_issuer",
+		"ssl_expires_on",
+		"ssl_checked_on",
+		"ssl_message",
 		"column_break_dkti",
 		"docker_image",
 		"custom_image",
@@ -113,6 +118,47 @@
 			"fieldname": "ssl_enabled",
 			"fieldtype": "Check",
 			"label": "Enable SSL"
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ssl_status",
+			"fieldtype": "Data",
+			"label": "HTTPS Certificate",
+			"read_only": 1,
+			"no_copy": 1,
+			"description": "Updated when you check the certificate"
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ssl_issuer",
+			"fieldtype": "Data",
+			"label": "Certificate Issuer",
+			"read_only": 1,
+			"no_copy": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ssl_expires_on",
+			"fieldtype": "Date",
+			"label": "Certificate Expires On",
+			"read_only": 1,
+			"no_copy": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ssl_checked_on",
+			"fieldtype": "Datetime",
+			"label": "Certificate Checked On",
+			"read_only": 1,
+			"no_copy": 1
+		},
+		{
+			"allow_on_submit": 1,
+			"fieldname": "ssl_message",
+			"fieldtype": "Small Text",
+			"label": "Certificate Details",
+			"read_only": 1,
+			"no_copy": 1
 		},
 		{
 			"fieldname": "column_break_dkti",

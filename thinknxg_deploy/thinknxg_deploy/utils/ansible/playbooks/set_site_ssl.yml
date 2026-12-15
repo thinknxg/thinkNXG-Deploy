@@ -1,0 +1,102 @@
+---
+# Turn HTTPS (Let's Encrypt through Traefik) on or off for one deployed site.
+#
+# Only the router labels of the site's frontend service change; passwords, image and volumes are
+# left alone, so this is safe for upgraded and imported sites. The change is validated with
+# `docker compose config` first and rolled back when it does not validate. Only the frontend is
+# recreated, so the site is unavailable for a few seconds at most.
+#
+# Vars: bench_name, site_url, ssl_enable (true/false), resolver (default: le)
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    resolver: le
+    ssl_lines_re: '^\s*- traefik\.http\.(middlewares\.\$\{ROUTER\}-redirect\.redirectscheme\.scheme=https|routers\.\$\{ROUTER\}-http\.middlewares=\$\{ROUTER\}-redirect|routers\.\$\{ROUTER\}-https\.(rule|entrypoints|tls|tls\.certresolver)=.*)\s*$'
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - resolver is match('^[a-z0-9_-]{1,32}$')
+          - ssl_enable | bool in [true, false]
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Read the current compose file
+      ansible.builtin.slurp:
+        src: "{{ repo_dir }}/pwd.yml"
+      register: pwd_file
+
+    - name: Work out whether HTTPS is already configured
+      ansible.builtin.set_fact:
+        ssl_present: "{{ (pwd_file.content | b64decode) is search('-https\\.tls\\.certresolver=') }}"
+
+    - name: Nothing to change
+      ansible.builtin.debug:
+        msg: "THINKNXG_SSL {{ {'changed': false, 'ssl': ssl_present | bool} | to_json }}"
+      when: (ssl_enable | bool) == (ssl_present | bool)
+
+    - name: Apply the change
+      when: (ssl_enable | bool) != (ssl_present | bool)
+      block:
+        - name: Keep a copy of the compose file
+          ansible.builtin.copy:
+            src: "{{ repo_dir }}/pwd.yml"
+            dest: "{{ repo_dir }}/pwd.yml.before-ssl"
+            remote_src: true
+            mode: "0600"
+
+        - name: Remove the HTTPS labels
+          ansible.builtin.lineinfile:
+            path: "{{ repo_dir }}/pwd.yml"
+            regexp: "{{ ssl_lines_re }}"
+            state: absent
+          when: not (ssl_enable | bool)
+
+        - name: Add the HTTPS labels
+          ansible.builtin.lineinfile:
+            path: "{{ repo_dir }}/pwd.yml"
+            insertafter: '^\s*- traefik\.http\.routers\.\$\{ROUTER\}-http\.entrypoints=http\s*$'
+            line: "{{ item }}"
+            firstmatch: true
+          loop:
+            - "      - traefik.http.middlewares.${ROUTER}-redirect.redirectscheme.scheme=https"
+            - "      - traefik.http.routers.${ROUTER}-http.middlewares=${ROUTER}-redirect"
+            - "      - traefik.http.routers.${ROUTER}-https.rule=Host(${SITES})"
+            - "      - traefik.http.routers.${ROUTER}-https.entrypoints=https"
+            - "      - traefik.http.routers.${ROUTER}-https.tls=true"
+            - "      - traefik.http.routers.${ROUTER}-https.tls.certresolver={{ resolver }}"
+          when: ssl_enable | bool
+
+        - name: Validate the new compose file
+          ansible.builtin.command:
+            argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, config, --quiet]
+          args:
+            chdir: "{{ repo_dir }}"
+          changed_when: false
+
+        - name: Recreate the frontend with the new routing
+          ansible.builtin.command:
+            argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, up, -d, --no-deps, frontend]
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Report
+          ansible.builtin.debug:
+            msg: "THINKNXG_SSL {{ {'changed': true, 'ssl': ssl_enable | bool} | to_json }}"
+      rescue:
+        - name: Restore the previous compose file
+          ansible.builtin.copy:
+            src: "{{ repo_dir }}/pwd.yml.before-ssl"
+            dest: "{{ repo_dir }}/pwd.yml"
+            remote_src: true
+            mode: "0600"
+          ignore_errors: true
+
+        - name: Stop with the original error
+          ansible.builtin.fail:
+            msg: "The HTTPS change was not applied and the previous configuration was restored."

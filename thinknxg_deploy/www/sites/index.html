@@ -188,13 +188,77 @@
                                             <p class="help" style="margin:2px 0 0">Restarts the site's containers. Use it after changing site configuration or when a worker is stuck. Short downtime while they come back.</p></div>
                                         <div><button class="btn" :disabled="!!busy[drawer.name]" @click="restart(drawer)">Restart site</button></div>
                                     </div></div>
+                                    <div class="card"><div class="card-body stack">
+                                        <div><b>Administrator password</b>
+                                            <p class="help" style="margin:2px 0 0">Sets a new password for the <span class="mono">Administrator</span> user of this site and signs out its current sessions. The password is sent securely and is not kept in any log. System Managers only.</p></div>
+                                        <div x-show="!pw.open"><button class="btn" @click="openPassword()">Change admin password</button></div>
+                                        <form class="stack" x-show="pw.open" @submit.prevent="savePassword(drawer)" autocomplete="off">
+                                            <label>New password
+                                                <input class="input mono" :type="pw.show ? 'text' : 'password'" x-model="pw.value" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+                                            <label>Confirm password
+                                                <input class="input mono" :type="pw.show ? 'text' : 'password'" x-model="pw.confirm" autocomplete="new-password" required></label>
+                                            <label class="row"><input type="checkbox" x-model="pw.show"> Show password</label>
+                                            <p class="help" style="margin:0">At least 12 characters with lower case, upper case and digits.</p>
+                                            <div class="row wrap">
+                                                <button type="button" class="btn" @click="generatePassword()">Generate a secure password</button>
+                                                <button type="button" class="btn" x-show="pw.value" @click="copyPassword()">Copy</button>
+                                            </div>
+                                            <div class="notice bad" x-show="pw.msg && !pw.ok" x-text="pw.msg"></div>
+                                            <div class="row wrap">
+                                                <button class="btn primary" type="submit" :disabled="!!pw.busy || !pw.value || pw.value !== pw.confirm" x-text="pw.busy ? 'Changing…' : 'Change password'"></button>
+                                                <button type="button" class="btn" :disabled="!!pw.busy" @click="closePassword()">Cancel</button>
+                                            </div>
+                                        </form>
+                                        <div class="notice info" x-show="pw.ok && !pw.open" x-text="pw.msg"></div>
+                                    </div></div>
                                     <p class="help">An upgrade already migrates and restarts by itself; use these for changes made outside an upgrade.</p>
                                 </div>
                             </template>
                         </div>
                         <div x-show="tab === 'domain'">
                             <dl class="kv"><dt>Domain</dt><dd x-text="drawer.site_url"></dd><dt>Server</dt><dd x-text="drawer.server_label || drawer.server_name"></dd></dl>
-                            <p class="help" style="margin-top:12px">Check DNS and SSL for all domains on the <a href="/domains" style="text-decoration:underline">Domains</a> page.</p>
+                            <div class="card" style="margin-top:12px"><div class="card-body stack">
+                                <div class="row wrap" style="justify-content:space-between">
+                                    <b>HTTPS certificate (Let's Encrypt)</b>
+                                    <span class="badge" :class="sslBadge()" x-text="ssl.cert.status || drawer.ssl_status || (drawer.ssl_enabled ? 'Not checked' : 'Not Enabled')"></span>
+                                </div>
+                                <p class="help" style="margin:0" x-text="ssl.cert.message || (drawer.ssl_enabled ? 'HTTPS is on. Check the certificate to see its status.' : 'HTTPS is off. Turn it on to get a free, automatically renewed certificate.')"></p>
+                                <dl class="kv" x-show="ssl.cert.expires_on">
+                                    <dt>Issued by</dt><dd x-text="ssl.cert.issuer"></dd>
+                                    <dt>Valid until</dt><dd x-text="ssl.cert.expires_on + ' (' + ssl.cert.days_left + ' days left)'"></dd>
+                                    <dt>Renewal</dt><dd>Automatic, about 30 days before expiry</dd>
+                                </dl>
+                                <div class="row wrap">
+                                    <button class="btn" :disabled="!!ssl.busy" @click="sslPrereq(drawer)">Check requirements</button>
+                                    <button class="btn" :disabled="!!ssl.busy" @click="sslCert(drawer)">Check certificate</button>
+                                    <button class="btn primary" x-show="!drawer.ssl_enabled && drawer.status === 'Deployed'" :disabled="!!ssl.busy" @click="sslSet(drawer, 1)">Enable HTTPS</button>
+                                    <button class="btn" x-show="!!drawer.ssl_enabled && drawer.status === 'Deployed'" :disabled="!!ssl.busy" @click="sslSet(drawer, 0)">Disable HTTPS</button>
+                                    <button class="btn" :disabled="!!ssl.busy" @click="sslDiag(drawer)">Troubleshoot</button>
+                                </div>
+                                <div class="notice bad" x-show="ssl.error" x-text="ssl.error"></div>
+                                <template x-if="ssl.pre">
+                                    <ul class="stack" style="list-style:none;margin:0;padding:0">
+                                        <template x-for="c in ssl.pre.checks" :key="c.key">
+                                            <li class="row" style="align-items:flex-start;gap:8px"><span class="badge" :class="c.ok ? 'ok' : 'bad'" x-text="c.ok ? 'OK' : 'Fix'"></span><span><b x-text="c.title"></b><br><span class="help" x-text="c.message"></span></span></li>
+                                        </template>
+                                    </ul>
+                                </template>
+                                <template x-if="ssl.diag">
+                                    <div class="stack">
+                                        <template x-for="a in ssl.diag.advice" :key="a"><div class="notice warn" x-text="a"></div></template>
+                                        <template x-for="f in ssl.diag.findings" :key="f.hint"><div class="notice bad" x-text="f.hint"></div></template>
+                                        <p class="help" style="margin:0" x-show="!ssl.diag.advice.length && !ssl.diag.findings.length">No certificate problems were found in Traefik's recent log.</p>
+                                        <dl class="kv"><dt>Traefik</dt><dd x-text="ssl.diag.traefik_installed ? (ssl.diag.traefik_running ? 'Running' : 'Installed, not running') : 'Not installed'"></dd><dt>Certificate email</dt><dd x-text="ssl.diag.certificate_email || 'Not set'"></dd></dl>
+                                        <form class="row wrap" @submit.prevent="sslEmail(drawer)">
+                                            <input class="input" type="email" placeholder="Certificate email" x-model="ssl.email" required style="min-width:240px">
+                                            <button class="btn" type="submit" :disabled="!!ssl.busy">Update email</button>
+                                        </form>
+                                        <details x-show="ssl.diag.log.length"><summary class="help">Recent Traefik messages</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto" x-text="ssl.diag.log.join('\n')"></pre></details>
+                                    </div>
+                                </template>
+                                <p class="help" style="margin:0">Let's Encrypt checks the domain over port 443, so DNS must point to the server and ports 80 and 443 must be open. The certificate is requested the first time the site is opened over HTTPS.</p>
+                            </div></div>
+                            <p class="help" style="margin-top:12px">All domains are listed on the <a href="/domains" style="text-decoration:underline">Domains</a> page.</p>
                         </div>
                         <div x-show="tab === 'deployments'">
                             <template x-if="detailLoading"><div class="skeleton" style="height:60px"></div></template>
@@ -457,6 +521,84 @@
                 };
                 poll();
             },
+            pw: { open: false, value: '', confirm: '', show: false, busy: false, msg: '', ok: false },
+            openPassword() { this.pw = { open: true, value: '', confirm: '', show: false, busy: false, msg: '', ok: false }; },
+            closePassword() { this.pw = { open: false, value: '', confirm: '', show: false, busy: false, msg: this.pw.ok ? this.pw.msg : '', ok: this.pw.ok }; },
+            generatePassword() {
+                // made in the browser, so the server never has to return a password
+                const sets = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!@#%^*-_=+'];
+                const all = sets.join('');
+                const pick = (chars) => { const a = new Uint32Array(1); let n; do { crypto.getRandomValues(a); n = a[0]; } while (n >= 4294967296 - (4294967296 % chars.length)); return chars[n % chars.length]; };
+                const out = sets.slice(0, 3).map(pick);
+                while (out.length < 20) out.push(pick(all));
+                for (let i = out.length - 1; i > 0; i--) { const a = new Uint32Array(1); crypto.getRandomValues(a); const j = a[0] % (i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+                this.pw.value = this.pw.confirm = out.join('');
+                this.pw.show = true; this.pw.msg = '';
+            },
+            async copyPassword() {
+                try { await navigator.clipboard.writeText(this.pw.value); toast('Password copied', { type: 'success' }); }
+                catch (e) { toast('Could not copy. Select the password and copy it.', { type: 'danger' }); }
+            },
+            async savePassword(site) {
+                if (this.pw.busy) return;
+                this.pw.busy = true; this.pw.msg = ''; this.pw.ok = false;
+                try {
+                    const r = (await frappe_call(API + 'change_admin_password', { site: site.name, new_password: this.pw.value, confirm_password: this.pw.confirm }, 'POST')).message || {};
+                    if (r.status === 'success') {
+                        this.pw = { open: false, value: '', confirm: '', show: false, busy: false, msg: r.message, ok: true };
+                        toast(r.message, { type: 'success' });
+                    } else {
+                        this.pw.msg = r.message || 'The password could not be changed.';
+                    }
+                } catch (e) {
+                    this.pw.msg = 'The request failed. The password was not changed.';
+                } finally { this.pw.busy = false; }
+            },
+            ssl: { busy: false, error: '', pre: null, diag: null, cert: {}, email: '' },
+            sslReset() { this.ssl = { busy: false, error: '', pre: null, diag: null, cert: {}, email: '' }; },
+            sslBadge() {
+                const st = this.ssl.cert.status || this.drawer.ssl_status || '';
+                if (st === 'Issued' || st === 'Issued (other CA)') return 'ok';
+                if (['Expired', 'Not Trusted'].includes(st)) return 'bad';
+                if (['Pending', 'Expiring', 'Default Certificate', 'Unreachable'].includes(st)) return 'warn';
+                return '';
+            },
+            async sslRun(site, method, args, onOk) {
+                if (this.ssl.busy) return;
+                this.ssl.busy = true; this.ssl.error = '';
+                try {
+                    const r = await frappe_call(API + method, Object.assign({ site: site.name }, args || {}), 'POST');
+                    const m = r.message || {};
+                    if (m.status === 'error') this.ssl.error = m.message;
+                    else await onOk(m);
+                } catch (e) { this.ssl.error = 'The request failed.'; }
+                finally { this.ssl.busy = false; }
+            },
+            sslPrereq(site) { return this.sslRun(site, 'ssl_prerequisites', {}, (m) => { this.ssl.pre = m; }); },
+            sslCert(site) { return this.sslRun(site, 'ssl_check_certificate', {}, (m) => { this.ssl.cert = m; site.ssl_status = m.status; }); },
+            sslDiag(site) {
+                return this.sslRun(site, 'ssl_diagnostics', {}, (m) => { this.ssl.diag = m; this.ssl.email = m.certificate_email || ''; });
+            },
+            async sslSet(site, enable) {
+                const q = enable ? 'Enable HTTPS for ' + site.site_url + '? Its web service restarts for a few seconds.' : 'Turn HTTPS off for ' + site.site_url + '? The site will only be reachable over HTTP.';
+                if (!confirm(q)) return;
+                this.ssl.pre = null;
+                await this.sslRun(site, 'set_site_ssl', { enable: enable }, async (m) => {
+                    site.ssl_enabled = enable; site.ssl_status = enable ? 'Pending' : 'Not Enabled'; this.ssl.cert = {};
+                    toast(enable ? 'HTTPS enabled. The certificate is being requested.' : 'HTTPS turned off.', { type: 'success' });
+                });
+            },
+            async sslEmail(site) {
+                if (this.ssl.busy) return;
+                this.ssl.busy = true; this.ssl.error = '';
+                try {
+                    const r = await frappe_call(API + 'set_certificate_email', { server: site.server_name, email: this.ssl.email }, 'POST');
+                    const m = r.message || {};
+                    if (m.status === 'error') this.ssl.error = m.message;
+                    else { toast('Certificate email updated.', { type: 'success' }); if (this.ssl.diag) this.ssl.diag.certificate_email = this.ssl.email; }
+                } catch (e) { this.ssl.error = 'The request failed.'; }
+                finally { this.ssl.busy = false; }
+            },
             async restart(site) {
                 if (!confirm('Restart the containers of ' + site.site_url + '? The site is unavailable for a short time.')) return;
                 const r = await this.call(site, 'restart_site', { site: site.name });
@@ -464,7 +606,7 @@
             },
             open(site) {
                 this.drawer = site; this.tab = 'health'; this.mig.state = {};
-                clearInterval(this.bkTimer); this.bk = { rows: [], restores: [], overview: { settings: {} }, loading: false, starting: false, pick: null, dlg: null, rs: {}, restoring: false, restoreState: null, log: '' };
+                this.pw = { open: false, value: '', confirm: '', show: false, busy: false, msg: '', ok: false }; this.sslReset(); clearInterval(this.bkTimer); this.bk = { rows: [], restores: [], overview: { settings: {} }, loading: false, starting: false, pick: null, dlg: null, rs: {}, restoring: false, restoreState: null, log: '' };
                 frappe_call(API + 'get_migrate_status', { site: site.name }).then((r) => {
                     this.mig.state = r.message || {};
                     if (this.mig.state.status === 'Running') this.pollMigrate(site);

@@ -248,6 +248,31 @@ def rename_server(server_name: str, new_name: str) -> dict:
 	return {"name": doc.name, "server_name": doc.server_name}
 
 
+@frappe.whitelist(methods=["POST"])
+def set_certificate_email(server_name: str, email: str) -> dict:
+	"""Set the Let's Encrypt contact email on the server's Traefik and keep it here as well."""
+	from thinknxg_deploy.stack import ssl_check
+	from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message
+
+	doc = frappe.get_doc("Server", server_name)
+	doc.check_permission("write")
+	email = (email or "").strip()
+	problem = ssl_check.validate_email(email)
+	if problem:
+		frappe.throw(_(problem))
+	result = run_playbook(
+		server_name=doc.name,
+		playbook_path="configure_traefik_resolver.yml",
+		extra_vars={"traefik_email": email},
+		timeout=180,
+	)
+	if result.get("status") != "success":
+		frappe.throw(_("The certificate email could not be changed: {0}").format(failure_message(result)))
+	payload = (extract_marker(result, "THINKNXG_SSL") or [{}])[0]
+	doc.db_set("traefik_email", email, update_modified=False)
+	return {"status": "success", "changed": bool(isinstance(payload, dict) and payload.get("changed"))}
+
+
 @frappe.whitelist()
 def prepare_server(server_name: str, include_traefik: bool = False):
 	"""

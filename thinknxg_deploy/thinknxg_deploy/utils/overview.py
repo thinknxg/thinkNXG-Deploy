@@ -124,6 +124,8 @@ def sites() -> list[dict]:
 			"frappe_version",
 			"framework_app",
 			"ssl_enabled",
+			"ssl_status",
+			"ssl_expires_on",
 			"updates_available",
 			"last_backup_at",
 			"last_upgrade",

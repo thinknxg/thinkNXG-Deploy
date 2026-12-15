@@ -1,0 +1,58 @@
+---
+# Read-only Traefik / Let's Encrypt diagnostics for one domain. Prints a THINKNXG_SSL_DIAG marker.
+# Vars: site_url
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    traefik_dir: /opt/traefik
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Is Traefik installed
+      ansible.builtin.stat:
+        path: "{{ traefik_dir }}/docker-compose.yml"
+      register: traefik_file
+
+    - name: Read the Traefik configuration
+      ansible.builtin.slurp:
+        src: "{{ traefik_dir }}/docker-compose.yml"
+      register: traefik_conf
+      when: traefik_file.stat.exists
+
+    - name: Is Traefik running
+      ansible.builtin.command:
+        argv: [docker, compose, -f, "{{ traefik_dir }}/docker-compose.yml", ps, --status, running, --services]
+      register: traefik_ps
+      changed_when: false
+      failed_when: false
+      when: traefik_file.stat.exists
+
+    - name: Recent certificate log lines for the domain
+      ansible.builtin.shell: |
+        docker compose -f {{ traefik_dir }}/docker-compose.yml logs --no-color --tail 3000 traefik 2>&1 \
+          | grep -iE 'acme|certificate|{{ site_url | regex_escape }}' \
+          | grep -iE '{{ site_url | regex_escape }}|error|unable|rate' \
+          | tail -n 25
+      args:
+        executable: /bin/bash
+      register: acme_log
+      changed_when: false
+      failed_when: false
+      when: traefik_file.stat.exists
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          THINKNXG_SSL_DIAG {{ {
+            'installed': traefik_file.stat.exists,
+            'running': (traefik_ps.stdout_lines | default([])) | length > 0,
+            'resolver': traefik_file.stat.exists and ((traefik_conf.content | b64decode) is search('certificatesresolvers\.le\.acme\.tlschallenge=true')),
+            'email': ((traefik_conf.content | default('') | b64decode) | regex_search('acme\.email=([^\s]+)', '\1') | first) | default(''),
+            'log': (acme_log.stdout_lines | default([]))
+          } | to_json }}

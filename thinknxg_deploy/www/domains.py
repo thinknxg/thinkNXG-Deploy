@@ -18,6 +18,8 @@ def get_context(context):
 				"server": s.server_label,
 				"ip": ips.get(s.server_name, ""),
 				"ssl": bool(s.ssl_enabled),
+				"cert": s.get("ssl_status") or "",
+				"expires": str(s.get("ssl_expires_on") or ""),
 				"status": s.status,
 				"badge": s.badge,
 			}

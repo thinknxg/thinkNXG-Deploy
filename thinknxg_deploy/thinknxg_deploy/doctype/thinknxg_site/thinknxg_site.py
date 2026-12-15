@@ -9,7 +9,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import random_string
 
-from thinknxg_deploy.stack import catalog
+from thinknxg_deploy.stack import catalog, ssl_check
 from thinknxg_deploy.stack.compat import newer_tags
 from thinknxg_deploy.stack.gitrepo import REF_TAG, GitClient, GitOperationError
 from thinknxg_deploy.stack.redact import redact
@@ -42,7 +42,12 @@ class thinkNXGSite(Document):
 		last_deployed_at: DF.Datetime | None
 		server_name: DF.Link
 		site_url: DF.Data | None
+		ssl_checked_on: DF.Datetime | None
 		ssl_enabled: DF.Check
+		ssl_expires_on: DF.Date | None
+		ssl_issuer: DF.Data | None
+		ssl_message: DF.SmallText | None
+		ssl_status: DF.Data | None
 		status: DF.Literal[
 			"Not Deployed",
 			"Building",
@@ -269,6 +274,150 @@ class thinkNXGSite(Document):
 			return {"status": 200, "message": _("Deployment completed successfully")}
 		except Exception as exc:
 			return self._fail("deploy_site failed", exc)
+
+	# ------------------------------------------------------------------
+	# HTTPS / Let's Encrypt
+	# ------------------------------------------------------------------
+
+	def _server_ip(self) -> str:
+		ip = frappe.db.get_value("Server", self.server_name, "server_ip")
+		if not ip:
+			frappe.throw(_("The server has no IP address."))
+		return ip
+
+	def _store_ssl(self, **values) -> None:
+		"""Write the certificate summary without touching the document's modified time."""
+		values["ssl_checked_on"] = frappe.utils.now_datetime()
+		for key, value in values.items():
+			frappe.db.set_value("thinkNXG Site", self.name, key, value, update_modified=False)
+
+	@frappe.whitelist()
+	def ssl_prerequisites(self) -> dict:
+		"""DNS and port 80/443 checks that must pass before a certificate can be issued."""
+		self.check_permission("read")
+		result = ssl_check.check_prerequisites(self.site_url, self._server_ip())
+		result["domain"] = ssl_check.clean_domain(self.site_url)
+		result["server_ip"] = self._server_ip()
+		result["ssl_enabled"] = int(self.ssl_enabled or 0)
+		return result
+
+	@frappe.whitelist()
+	def ssl_check_certificate(self) -> dict:
+		"""Read the certificate the site presents and keep a summary on the site."""
+		self.check_permission("read")
+		info = ssl_check.certificate_status(self.site_url, self._server_ip())
+		if not self.ssl_enabled and info["status"] in ("Default Certificate", "Unreachable"):
+			info["status"] = "Not Enabled"
+			info["message"] = _("HTTPS is off for this site.")
+		if frappe.has_permission("thinkNXG Site", "write", doc=self):
+			self._store_ssl(
+				ssl_status=info["status"],
+				ssl_issuer=info.get("issuer") or "",
+				ssl_expires_on=info.get("expires_on"),
+				ssl_message=info.get("message", "")[:500],
+			)
+		return info
+
+	@frappe.whitelist()
+	def set_ssl(self, enable: int = 1, skip_checks: int = 0) -> dict:
+		"""Turn HTTPS with a Let's Encrypt certificate on or off for this site.
+
+		Turning it on requires that DNS points to the server and ports 80 and 443 are reachable,
+		because Let's Encrypt validates the domain over port 443."""
+		self.check_permission("write")
+		if self.status != "Deployed":
+			frappe.throw(_("The site must be deployed before HTTPS can be changed."))
+		enable = int(enable)
+		if enable:
+			problem = ssl_check.validate_domain(self.site_url)
+			if problem:
+				frappe.throw(_(problem))
+			if not int(skip_checks):
+				pre = ssl_check.check_prerequisites(self.site_url, self._server_ip())
+				if not pre["ok"]:
+					failed = "; ".join(c["message"] for c in pre["checks"] if not c["ok"])
+					frappe.throw(_("HTTPS cannot be enabled yet: {0}").format(failed))
+		result = self._run("set_site_ssl.yml", {"ssl_enable": bool(enable)}, timeout=60 * 5)
+		payload = (extract_marker(result, "THINKNXG_SSL") or [{}])[0]
+		self.db_set("ssl_enabled", enable, update_modified=False)
+		self._store_ssl(
+			ssl_status="Pending" if enable else "Not Enabled",
+			ssl_message=_(
+				"Waiting for Let's Encrypt to issue the certificate. This takes under a minute once DNS is correct."
+			)
+			if enable
+			else _("HTTPS is off for this site."),
+			ssl_issuer="",
+			ssl_expires_on=None,
+		)
+		self.add_comment(
+			"Info",
+			_("HTTPS {0} by {1}.").format(_("enabled") if enable else _("disabled"), frappe.session.user),
+		)
+		return {
+			"status": "success",
+			"changed": bool(payload.get("changed")) if isinstance(payload, dict) else True,
+			"ssl_enabled": enable,
+		}
+
+	@frappe.whitelist()
+	def ssl_diagnostics(self) -> dict:
+		"""Why a certificate is not issued: Traefik state, resolver, and recent Let's Encrypt messages."""
+		self.check_permission("write")
+		result = self._run("ssl_diagnostics.yml", timeout=60 * 3)
+		payload = (extract_marker(result, "THINKNXG_SSL_DIAG") or [{}])[0]
+		if not isinstance(payload, dict):
+			payload = {}
+		log = [redact(str(line), self._secrets())[:400] for line in payload.get("log") or []]
+		findings = ssl_check.explain_acme_log(log)
+		advice = []
+		if not payload.get("installed"):
+			advice.append(_("Traefik is not installed on this server, so no certificate can be issued."))
+		elif not payload.get("running"):
+			advice.append(_("Traefik is installed but not running."))
+		elif not payload.get("resolver"):
+			advice.append(
+				_(
+					"Traefik has no Let's Encrypt resolver with the TLS challenge. Configure it on the server page."
+				)
+			)
+		return {
+			"traefik_installed": bool(payload.get("installed")),
+			"traefik_running": bool(payload.get("running")),
+			"resolver_ready": bool(payload.get("resolver")),
+			"certificate_email": payload.get("email") or "",
+			"findings": findings,
+			"advice": advice,
+			"log": log,
+		}
+
+	def set_admin_password(self, new_password: str) -> None:
+		"""Change the Administrator password on the running site, then keep our stored copy in step.
+
+		The password travels to the server in a file Ansible does not log, is read from stdin inside
+		the container, and is never part of a command line, a log line or a return value."""
+		if self.docstatus != 1 or self.status != "Deployed":
+			frappe.throw(_("The site must be deployed before its password can be changed."))
+		from frappe.utils.password import set_encrypted_password
+
+		secrets = [*self._secrets(), new_password]
+		try:
+			result = run_playbook(
+				server_name=self.server_name,
+				playbook_path="change_admin_password.yml",
+				extra_vars={
+					"bench_name": self.bench_name,
+					"site_url": self.site_url,
+					"new_password": new_password,
+				},
+				secrets=secrets,
+				timeout=180,
+			)
+		except Exception as exc:
+			raise Exception(redact(frappe.utils.cstr(exc), secrets)) from None
+		if result.get("status") != "success":
+			raise Exception(redact(failure_message(result), secrets))
+		set_encrypted_password("thinkNXG Site", self.name, new_password, "admin_password")
 
 	def _submit_when_deployed(self):
 		"""A site that is running must be a submitted record: backups, upgrades, migrations and

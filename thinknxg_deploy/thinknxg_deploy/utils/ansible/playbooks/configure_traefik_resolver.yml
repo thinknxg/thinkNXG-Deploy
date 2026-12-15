@@ -1,0 +1,58 @@
+---
+# Make sure Traefik's Let's Encrypt resolver ("le") uses the given contact email and the TLS
+# challenge. Existing certificates are kept (the acme.json volume is not touched). Traefik is only
+# recreated when something actually changed.
+# Vars: traefik_email
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    traefik_dir: /opt/traefik
+    compose_path: "{{ traefik_dir }}/docker-compose.yml"
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - traefik_email is match("^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        quiet: true
+        fail_msg: "Invalid email address."
+
+    - name: Is Traefik installed
+      ansible.builtin.stat:
+        path: "{{ compose_path }}"
+      register: traefik_file
+
+    - name: Stop when Traefik is not installed
+      ansible.builtin.fail:
+        msg: "Traefik is not installed on this server. Prepare the server with Traefik first."
+      when: not traefik_file.stat.exists
+
+    - name: Set the certificate email
+      ansible.builtin.replace:
+        path: "{{ compose_path }}"
+        regexp: '(--certificatesresolvers\.le\.acme\.email=)\S+'
+        replace: '\g<1>{{ traefik_email }}'
+        backup: false
+      register: email_change
+
+    - name: Read the Traefik configuration
+      ansible.builtin.slurp:
+        src: "{{ compose_path }}"
+      register: traefik_conf
+
+    - name: Make sure the TLS challenge is enabled
+      ansible.builtin.replace:
+        path: "{{ compose_path }}"
+        regexp: '^(\s*)(- --certificatesresolvers\.le\.acme\.storage=\S+)$'
+        replace: '\1\2\n\1- --certificatesresolvers.le.acme.tlschallenge=true'
+      register: challenge_change
+      when: (traefik_conf.content | b64decode) is not search('acme\.tlschallenge=')
+
+    - name: Recreate Traefik to apply the change
+      ansible.builtin.command:
+        argv: [docker, compose, -f, "{{ compose_path }}", up, -d]
+      when: email_change.changed or (challenge_change.changed | default(false))
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "THINKNXG_SSL {{ {'changed': email_change.changed or (challenge_change.changed | default(false))} | to_json }}"

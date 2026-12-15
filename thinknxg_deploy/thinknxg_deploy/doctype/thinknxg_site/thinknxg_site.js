@@ -23,6 +23,35 @@ frappe.ui.form.on('thinkNXG Site', {
 					call_doc_method(frm, 'restart_site'),
 				)
 				.addClass('btn-warning');
+			frm.add_custom_button(
+				__('Check Requirements'),
+				() => ssl_call(frm, 'ssl_prerequisites'),
+				__('HTTPS'),
+			);
+			frm.add_custom_button(
+				__('Check Certificate'),
+				() => ssl_call(frm, 'ssl_check_certificate'),
+				__('HTTPS'),
+			);
+			frm.add_custom_button(
+				frm.doc.ssl_enabled ? __('Disable HTTPS') : __('Enable HTTPS'),
+				() =>
+					frappe.confirm(
+						frm.doc.ssl_enabled
+							? __('Turn HTTPS off? The site will only be reachable over HTTP.')
+							: __(
+									"Enable HTTPS with a Let's Encrypt certificate? The web service restarts for a few seconds.",
+								),
+						() =>
+							ssl_call(frm, 'set_ssl', { enable: frm.doc.ssl_enabled ? 0 : 1 }),
+					),
+				__('HTTPS'),
+			);
+			frm.add_custom_button(
+				__('Troubleshoot'),
+				() => ssl_call(frm, 'ssl_diagnostics'),
+				__('HTTPS'),
+			);
 			frm
 				.add_custom_button(__('Visit Site'), () =>
 					window.open(`https://${frm.doc.site_url}`),
@@ -320,4 +349,38 @@ function poll_migrate(frm) {
 			}
 		});
 	}, 4000);
+}
+
+function ssl_call(frm, method, args) {
+	frappe.call({
+		method: 'run_doc_method',
+		args: { docs: frm.doc, method, args: args || {} },
+		freeze: true,
+		callback: (r) => {
+			const m = r.message || {};
+			let text = m.message || '';
+			if (m.checks) {
+				text = m.checks
+					.map(
+						(c) =>
+							`${c.ok ? '✔' : '✘'} <b>${frappe.utils.escape_html(c.title)}</b>: ${frappe.utils.escape_html(c.message)}`,
+					)
+					.join('<br>');
+			} else if (m.findings || m.advice) {
+				text =
+					[...(m.advice || []), ...(m.findings || []).map((f) => f.hint)]
+						.map((t) => frappe.utils.escape_html(t))
+						.join('<br>') ||
+					__('No certificate problems were found in the recent Traefik log.');
+			} else if (m.status === 'success') {
+				text = __('Done.');
+			}
+			frappe.msgprint({
+				title: __('HTTPS'),
+				message: text || frappe.utils.escape_html(m.status || ''),
+				indicator: m.status === 'error' || m.ok === false ? 'red' : 'green',
+			});
+			frm.reload_doc();
+		},
+	});
 }
