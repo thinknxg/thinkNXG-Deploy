@@ -91,7 +91,7 @@ def servers() -> list[dict]:
 	if names:
 		for r in frappe.get_all(
 			"thinkNXG Site",
-			filters={"server_name": ["in", names], "docstatus": 1},
+			filters={"server_name": ["in", names], "docstatus": ["<", 2]},
 			fields=["server_name"],
 		):
 			counts[r.server_name] = counts.get(r.server_name, 0) + 1
@@ -114,7 +114,7 @@ def servers() -> list[dict]:
 def sites() -> list[dict]:
 	rows = frappe.get_list(
 		"thinkNXG Site",
-		filters={"docstatus": 1},
+		filters={"docstatus": ["<", 2]},
 		fields=[
 			"name",
 			"site_url",
@@ -199,7 +199,7 @@ def deployments(limit: int = 200) -> list[dict]:
 		)
 	for r in frappe.get_list(
 		"thinkNXG Site",
-		filters={"docstatus": 1, "last_deployed_at": ["is", "set"]},
+		filters={"docstatus": ["<", 2], "last_deployed_at": ["is", "set"]},
 		fields=["name", "site_url", "server_name", "status", "last_deployed_at"],
 		order_by="last_deployed_at desc",
 		limit_page_length=limit,

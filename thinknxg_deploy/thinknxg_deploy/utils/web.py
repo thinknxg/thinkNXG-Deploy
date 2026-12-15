@@ -74,7 +74,10 @@ def _search_index() -> list[dict]:
 				}
 			)
 		for row in frappe.get_list(
-			"thinkNXG Site", filters={"docstatus": 1}, fields=["name", "site_url"], limit_page_length=50
+			"thinkNXG Site",
+			filters={"docstatus": ["<", 2]},
+			fields=["name", "site_url"],
+			limit_page_length=50,
 		):
 			items.append(
 				{"label": row.site_url or row.name, "hint": "Application", "url": "/sites", "icon": "boxes"}

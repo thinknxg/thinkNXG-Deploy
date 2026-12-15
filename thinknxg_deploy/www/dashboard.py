@@ -14,6 +14,7 @@ def get_context(context):
 	context.servers = server_rows
 	context.sites = site_rows
 	context.deployments = deploy_rows[:50]
+	context.busy = any("run" in (r.get("badge") or "") for r in [*site_rows, *deploy_rows])
 	context.numbers = overview.dashboard_numbers(server_rows, site_rows, deploy_rows)
 	context.activity = overview.activity(10)
 	context.greeting = overview.greeting(frappe.utils.now_datetime().hour)

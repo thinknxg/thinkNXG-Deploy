@@ -258,6 +258,7 @@ class thinkNXGSite(Document):
 			self._run("compose_up.yml", timeout=60 * 30)
 			self.status = "Deployed"
 			self.save()
+			self._submit_when_deployed()
 			frappe.enqueue_doc(
 				"thinkNXG Site",
 				self.name,
@@ -268,6 +269,18 @@ class thinkNXGSite(Document):
 			return {"status": 200, "message": _("Deployment completed successfully")}
 		except Exception as exc:
 			return self._fail("deploy_site failed", exc)
+
+	def _submit_when_deployed(self):
+		"""A site that is running must be a submitted record: backups, upgrades, migrations and
+		restores only work on those. Deploying from a draft used to leave it a draft."""
+		try:
+			self.reload()
+			if self.docstatus == 0 and self.status == "Deployed":
+				self.submit()
+		except Exception:
+			frappe.log_error(
+				redact(frappe.get_traceback(), self._secrets()), "Could not submit deployed site"
+			)
 
 	@frappe.whitelist()
 	def stop_site(self) -> dict:

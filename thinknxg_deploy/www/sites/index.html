@@ -3,7 +3,7 @@
 {% block page_title %}My Sites{% endblock %}
 
 {% block body %}
-<div x-data="mySites()" x-init="load()">
+<div x-data="mySites()" x-init="load(); startAutoRefresh()">
     <div class="page-head">
         <div><h1>Applications</h1><p>Deployed sites, their apps, updates and backups.</p></div>
         <div class="actions">
@@ -495,8 +495,8 @@
             upgrades: {},
             timers: {},
 
-            async load() {
-                this.loading = true;
+            async load(silent) {
+                if (!silent) this.loading = true;
                 try {
                     const r = await frappe_call(API + 'get_my_sites', {}, 'POST');
                     this.sites = r.message || [];
@@ -508,6 +508,11 @@
                 } finally {
                     this.loading = false;
                 }
+            },
+            startAutoRefresh() {
+                // new and finished deployments show up without a manual refresh
+                if (this._auto) return;
+                this._auto = setInterval(() => { if (!document.hidden) this.load(true); }, 15000);
             },
 
             statusClass(status) {

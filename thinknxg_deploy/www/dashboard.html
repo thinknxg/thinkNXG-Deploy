@@ -128,6 +128,9 @@
 {% block script %}
 <script>
 (function () {
+    // keep the numbers and lists current while something is being deployed or built
+    var busy = {{ busy | tojson }};
+    if (busy) setTimeout(function tick() { if (!document.hidden) location.reload(); else setTimeout(tick, 20000); }, 20000);
     var h = new Date().getHours(), el = document.getElementById("greet");
     if (el) el.textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 })();

@@ -8,3 +8,4 @@ thinknxg_deploy.patches.v1_1.rename_frappe_site_doctype
 thinknxg_deploy.patches.v1_0.encrypt_app_tokens
 thinknxg_deploy.patches.v1_1.move_site_passwords
 thinknxg_deploy.patches.v1_1.rebrand_catalog_labels
+thinknxg_deploy.patches.v1_2.submit_deployed_sites

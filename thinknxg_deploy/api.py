@@ -558,7 +558,7 @@ def get_my_sites() -> list[dict]:
 	_require_login()
 	sites = frappe.get_list(
 		"thinkNXG Site",
-		filters={"docstatus": 1},
+		filters={"docstatus": ["<", 2]},
 		fields=[
 			"name",
 			"site_url",
