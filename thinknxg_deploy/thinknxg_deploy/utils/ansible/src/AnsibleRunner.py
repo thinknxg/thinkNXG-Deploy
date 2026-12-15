@@ -286,7 +286,8 @@ class AnsibleOps:
 		if not (server_ip or server_name):
 			frappe.throw("Pass either server_ip or server_name to resolve connection details.")
 
-		filters = {"server_ip": server_ip} if server_ip else {"server_name": server_name}
+		# server_name is the Server record's ID; its "Server Name" field is a label the user can change
+		filters = {"server_ip": server_ip} if server_ip else {"name": server_name}
 		row = frappe.db.get_value(
 			"Server",
 			filters,

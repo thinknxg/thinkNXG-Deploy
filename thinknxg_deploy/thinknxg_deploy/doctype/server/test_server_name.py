@@ -82,3 +82,12 @@ class TestServerName(IntegrationTestCase):
 				rename_server(doc.name, "Hacked")
 		finally:
 			frappe.set_user("Administrator")
+
+	def test_connection_details_are_found_by_id_whatever_the_server_is_called(self):
+		from thinknxg_deploy.thinknxg_deploy.utils.ansible.src.AnsibleRunner import AnsibleOps
+
+		doc = self.make("10.9.9.8", "Custom label")
+		host, user, port, _ = AnsibleOps(ansible_playbook_bin="x", ansible_bin="x")._get_server_conn(
+			server_name=doc.name
+		)
+		self.assertEqual((host, user, port), ("10.9.9.8", "root", 22))
