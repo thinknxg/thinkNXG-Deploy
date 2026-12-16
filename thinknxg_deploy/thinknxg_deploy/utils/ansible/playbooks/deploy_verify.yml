@@ -1,0 +1,79 @@
+---
+# Report what really exists on the server for one site, so a resumed deployment can validate the
+# stages it recorded before skipping them. Read-only.
+# Vars: bench_name, site_url
+# Marker: THINKNXG_VERIFY {"repo_dir": bool, "pwd_file": bool, "services_running": [...],
+#                          "site_dir": bool, "installed_apps": [...], "create_site": {"state": "...", "exit_code": n}}
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    bench_dir: /home/frappe/frappe-bench
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Site folder and compose file
+      ansible.builtin.stat:
+        path: "{{ repo_dir }}/pwd.yml"
+      register: pwd_stat
+
+    - name: Running services
+      ansible.builtin.command:
+        argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, ps, --status, running, --services]
+      args:
+        chdir: "{{ repo_dir }}"
+      register: running
+      changed_when: false
+      failed_when: false
+      when: pwd_stat.stat.exists
+
+    - name: State of the create-site container
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{{ '{{.State.Status}} {{.State.ExitCode}}' }}", "{{ project }}-create-site-1"]
+      register: create_site
+      changed_when: false
+      failed_when: false
+
+    - name: Apps installed on the site
+      ansible.builtin.command:
+        argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, exec, -T, backend, bench, --site, "{{ site_url }}", list-apps, --format, json]
+      args:
+        chdir: "{{ repo_dir }}"
+      register: apps
+      changed_when: false
+      failed_when: false
+      when: pwd_stat.stat.exists and 'backend' in (running.stdout_lines | default([]))
+
+    - name: Site folder inside the bench
+      ansible.builtin.command:
+        argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, exec, -T, backend, test, -d, "{{ bench_dir }}/sites/{{ site_url }}"]
+      args:
+        chdir: "{{ repo_dir }}"
+      register: site_dir
+      changed_when: false
+      failed_when: false
+      when: pwd_stat.stat.exists and 'backend' in (running.stdout_lines | default([]))
+
+    - name: Report
+      vars:
+        cs: "{{ (create_site.stdout | default('') | trim).split(' ') if create_site.rc == 0 else ['missing', '-1'] }}"
+        listed: "{{ (apps.stdout | default('{}') | from_json).get(site_url, []) if (apps.rc | default(1)) == 0 and (apps.stdout | default('') | trim | length) > 0 else [] }}"
+        report:
+          repo_dir: "{{ pwd_stat.stat.exists }}"
+          pwd_file: "{{ pwd_stat.stat.exists }}"
+          services_running: "{{ running.stdout_lines | default([]) }}"
+          site_dir: "{{ (site_dir.rc | default(1)) == 0 }}"
+          installed_apps: "{{ listed }}"
+          create_site:
+            state: "{{ cs[0] }}"
+            exit_code: "{{ cs[1] | int }}"
+      ansible.builtin.debug:
+        msg: "THINKNXG_VERIFY {{ report | to_json }}"

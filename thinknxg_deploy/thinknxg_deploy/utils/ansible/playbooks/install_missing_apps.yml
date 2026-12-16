@@ -1,0 +1,59 @@
+---
+# Install the apps a site is still missing, in order, inside the running backend container.
+# It reads what is installed first, so an app that is already there is never installed twice and a
+# half-created site (the create-site container stopped part-way) can be finished safely.
+# Vars: bench_name, site_url, apps_csv
+# Marker: THINKNXG_APPS {"installed_now": [...], "already": [...], "failed": "<app or empty>", "log": "..."}
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    script: |
+      site="$1"; wanted="$2"
+      installed=" $(bench --site "$site" list-apps 2>/dev/null | awk '{print $1}' | tr '\n' ' ') "
+      for app in $(echo "$wanted" | tr ',' ' '); do
+        case "$installed" in
+          *" $app "*) echo "ALREADY $app" ;;
+          *)
+            echo "INSTALLING $app"
+            if bench --site "$site" install-app "$app" > /tmp/install-$app.log 2>&1; then
+              echo "INSTALLED $app"
+            else
+              echo "FAILED $app"
+              tail -n 60 /tmp/install-$app.log
+              exit 3
+            fi ;;
+        esac
+      done
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - site_url is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$')
+          - apps_csv is match('^[a-z0-9_,]{1,500}$')
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Install the missing apps
+      ansible.builtin.command:
+        argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, exec, -T, backend, bash, -c, "{{ script }}", _, "{{ site_url }}", "{{ apps_csv }}"]
+      args:
+        chdir: "{{ repo_dir }}"
+      register: run
+      changed_when: "'INSTALLED ' in run.stdout"
+      failed_when: false
+
+    - name: Report
+      vars:
+        lines: "{{ run.stdout_lines | default([]) }}"
+        report:
+          installed_now: "{{ lines | select('match', '^INSTALLED ') | map('regex_replace', '^INSTALLED ', '') | list }}"
+          already: "{{ lines | select('match', '^ALREADY ') | map('regex_replace', '^ALREADY ', '') | list }}"
+          failed: "{{ (lines | select('match', '^FAILED ') | map('regex_replace', '^FAILED ', '') | list | first) | default('') }}"
+          ok: "{{ run.rc == 0 }}"
+          log: "{{ (run.stdout | default('') ~ '\n' ~ run.stderr | default(''))[-4000:] }}"
+      ansible.builtin.debug:
+        msg: "THINKNXG_APPS {{ report | to_json }}"

@@ -242,3 +242,5 @@ Share deployment logs only after checking them for secrets.
 ## License
 
 MIT.
+
+- [Deployment lifecycle: errors, resume, redeploy and timeline](docs/deployment-lifecycle.md)

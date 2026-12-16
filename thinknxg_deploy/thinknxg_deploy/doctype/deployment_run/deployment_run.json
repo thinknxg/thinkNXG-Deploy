@@ -1,0 +1,209 @@
+{
+	"actions": [],
+	"creation": "2026-12-16 12:00:00.000000",
+	"doctype": "DocType",
+	"engine": "InnoDB",
+	"field_order": [
+		"site",
+		"attempt",
+		"mode",
+		"status",
+		"column_break_a",
+		"current_stage",
+		"last_successful_stage",
+		"recovery_status",
+		"started_at",
+		"completed_at",
+		"heartbeat_at",
+		"section_error",
+		"error_title",
+		"error_app",
+		"error_stage",
+		"failed_at",
+		"recoverable",
+		"suggestion",
+		"error_detail",
+		"section_cfg",
+		"config_snapshot",
+		"section_stages",
+		"stages"
+	],
+	"fields": [
+		{
+			"fieldname": "site",
+			"fieldtype": "Link",
+			"label": "Site",
+			"options": "thinkNXG Site",
+			"reqd": 1,
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "attempt",
+			"fieldtype": "Int",
+			"label": "Attempt",
+			"read_only": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "mode",
+			"fieldtype": "Select",
+			"label": "Mode",
+			"options": "Initial\nResume\nFresh",
+			"default": "Initial",
+			"read_only": 1
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Queued\nRunning\nCompleted\nFailed\nPaused\nInterrupted\nRetrying\nCancelled",
+			"default": "Queued",
+			"in_list_view": 1,
+			"in_standard_filter": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "column_break_a",
+			"fieldtype": "Column Break",
+			"label": ""
+		},
+		{
+			"fieldname": "current_stage",
+			"fieldtype": "Data",
+			"label": "Current Stage",
+			"read_only": 1
+		},
+		{
+			"fieldname": "last_successful_stage",
+			"fieldtype": "Data",
+			"label": "Last Successful Stage",
+			"read_only": 1
+		},
+		{
+			"fieldname": "recovery_status",
+			"fieldtype": "Data",
+			"label": "Recovery Status",
+			"read_only": 1
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started",
+			"read_only": 1
+		},
+		{
+			"fieldname": "completed_at",
+			"fieldtype": "Datetime",
+			"label": "Completed",
+			"read_only": 1
+		},
+		{
+			"fieldname": "heartbeat_at",
+			"fieldtype": "Datetime",
+			"label": "Last Activity",
+			"read_only": 1
+		},
+		{
+			"fieldname": "section_error",
+			"fieldtype": "Section Break",
+			"label": "Error"
+		},
+		{
+			"fieldname": "error_title",
+			"fieldtype": "Data",
+			"label": "Error",
+			"read_only": 1
+		},
+		{
+			"fieldname": "error_app",
+			"fieldtype": "Data",
+			"label": "App",
+			"read_only": 1
+		},
+		{
+			"fieldname": "error_stage",
+			"fieldtype": "Data",
+			"label": "Stage",
+			"read_only": 1
+		},
+		{
+			"fieldname": "failed_at",
+			"fieldtype": "Datetime",
+			"label": "Failed At",
+			"read_only": 1
+		},
+		{
+			"fieldname": "recoverable",
+			"fieldtype": "Check",
+			"label": "Retry can help",
+			"read_only": 1
+		},
+		{
+			"fieldname": "suggestion",
+			"fieldtype": "Small Text",
+			"label": "Suggested Action",
+			"read_only": 1
+		},
+		{
+			"fieldname": "error_detail",
+			"fieldtype": "Long Text",
+			"label": "Details",
+			"read_only": 1
+		},
+		{
+			"fieldname": "section_cfg",
+			"fieldtype": "Section Break",
+			"label": "Configuration"
+		},
+		{
+			"fieldname": "config_snapshot",
+			"fieldtype": "Code",
+			"label": "Configuration (no secrets)",
+			"options": "JSON",
+			"read_only": 1
+		},
+		{
+			"fieldname": "section_stages",
+			"fieldtype": "Section Break",
+			"label": "Stages"
+		},
+		{
+			"fieldname": "stages",
+			"fieldtype": "Table",
+			"label": "Stages",
+			"options": "Deployment Run Stage",
+			"read_only": 1
+		}
+	],
+	"links": [],
+	"modified": "2026-12-16 12:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Deployment Run",
+	"naming_rule": "Expression",
+	"autoname": "format:DRUN-{#####}",
+	"owner": "Administrator",
+	"permissions": [
+		{
+			"read": 1,
+			"report": 1,
+			"export": 1,
+			"write": 1,
+			"role": "System Manager"
+		},
+		{
+			"read": 1,
+			"report": 1,
+			"role": "thinkNXG Deploy User",
+			"if_owner": 1
+		}
+	],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": [],
+	"title_field": "site",
+	"track_changes": 0
+}

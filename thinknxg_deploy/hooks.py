@@ -156,6 +156,8 @@ scheduler_events = {
 	"cron": {
 		"*/5 * * * *": [
 			"thinknxg_deploy.utils.ansible_runner.ping_all_servers",
+			# Deployments whose worker or server stopped are marked Interrupted so they can be resumed.
+			"thinknxg_deploy.thinknxg_deploy.doctype.deployment_run.deployment_run.mark_stale_runs_job",
 		],
 		# Starts due backups, retries failed ones, marks stuck runs as interrupted.
 		"*/15 * * * *": [

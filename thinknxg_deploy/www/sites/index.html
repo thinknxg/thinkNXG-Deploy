@@ -3,6 +3,19 @@
 {% block page_title %}My Sites{% endblock %}
 
 {% block body %}
+<style>
+.tl{list-style:none;margin:0;padding:0 0 0 6px;border-left:2px solid var(--border,#e5e7eb)}
+.tl-item{position:relative;padding:0 0 14px 18px}
+.tl-dot{position:absolute;left:-8px;top:3px;width:14px;height:14px;border-radius:50%;background:#9ca3af;border:2px solid #fff}
+.tl-completed .tl-dot{background:#16a34a}
+.tl-running .tl-dot,.tl-retrying .tl-dot{background:#2563eb;animation:tlp 1.2s infinite}
+.tl-failed .tl-dot,.tl-cancelled .tl-dot{background:#dc2626}
+.tl-paused .tl-dot,.tl-interrupted .tl-dot{background:#eab308}
+.tl-pending .tl-dot{background:#9ca3af}
+.tl-err{color:#b91c1c;font-size:12px;margin-top:4px;white-space:pre-wrap}
+.tl-log{max-height:260px;overflow:auto;background:rgba(0,0,0,.05);padding:8px;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;margin:6px 0 0}
+@keyframes tlp{50%{opacity:.4}}
+</style>
 <div x-data="mySites()" x-init="load(); startAutoRefresh()">
     <div class="page-head">
         <div><h1>Applications</h1><p>Deployed sites, their apps, updates and backups.</p></div>
@@ -54,9 +67,13 @@
                         <button class="icon-btn" @click="drawer = null" aria-label="Close">✕</button></div>
                     <div class="drawer-body">
                         <div class="tabs" role="tablist">
-                            <template x-for="t in ['health','apps','backups','maintenance','domain','deployments','logs']" :key="t">
-                                <button :class="tab === t && 'on'" @click="selectTab(t)" x-text="{health:'Health',apps:'Apps & versions',backups:'Backups',maintenance:'Maintenance',domain:'Domain',deployments:'Deployment history',logs:'Logs'}[t]"></button>
+                            <template x-for="t in ['health','apps','backups','maintenance','domain','timeline','deployments','logs']" :key="t">
+                                <button :class="tab === t && 'on'" @click="selectTab(t)" x-text="{health:'Health',apps:'Apps & versions',backups:'Backups',maintenance:'Maintenance',domain:'Domain',timeline:'Deployment timeline',deployments:'Upgrade history',logs:'Logs'}[t]"></button>
                             </template>
+                        </div>
+                        <div class="notice bad" x-show="['Failed','Deploying'].includes(drawer.status)" style="margin-bottom:12px">
+                            <span x-text="drawer.status === 'Failed' ? 'The last deployment stopped.' : 'A deployment is in progress.'"></span>
+                            <a href="#" style="text-decoration:underline" @click.prevent="selectTab('timeline')">Open the deployment timeline</a> to see the step, the cause and how to continue.
                         </div>
                         <div x-show="tab === 'health'">
                             <dl class="kv">
@@ -272,6 +289,53 @@
                             </div></div>
                             <p class="help" style="margin-top:12px">All domains are listed on the <a href="/domains" style="text-decoration:underline">Domains</a> page.</p>
                         </div>
+                        <div x-show="tab === 'timeline'">
+                            <template x-if="dp.loading && !dp.run"><div class="skeleton" style="height:60px"></div></template>
+                            <template x-if="!dp.loading && !dp.runs.length"><p class="help">No deployment has been recorded for this application yet. The next deployment will appear here, step by step.</p></template>
+                            <template x-if="dp.runs.length">
+                                <div>
+                                    <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
+                                        <label class="help" style="margin:0">Attempt</label>
+                                        <select class="input" style="max-width:340px" :value="dp.run && dp.run.name" @change="loadRun($event.target.value)">
+                                            <template x-for="r in dp.runs" :key="r.name"><option :value="r.name" x-text="'#' + r.attempt + ' - ' + r.status + ' (' + r.mode + ') - ' + (r.started_at || r.creation)"></option></template>
+                                        </select>
+                                        <span class="badge" :class="badgeClass(dp.run && dp.run.status)" x-text="dp.run && dp.run.status"></span>
+                                    </div>
+                                    <div class="notice bad" x-show="dp.run && dp.run.error" style="margin-bottom:12px">
+                                        <strong x-text="dp.run.error && dp.run.error.title"></strong>
+                                        <div class="help" style="margin-top:4px" x-text="'Step: ' + (dp.run.error && dp.run.error.stage || '') + (dp.run.error && dp.run.error.app ? ' - application: ' + dp.run.error.app : '') + ' - ' + (dp.run.error && dp.run.error.failed_at || '')"></div>
+                                        <div style="margin-top:6px" x-text="dp.run.error && dp.run.error.suggestion"></div>
+                                        <details style="margin-top:6px"><summary class="help">Error details</summary><pre class="tl-log" x-text="dp.run.error && dp.run.error.detail"></pre></details>
+                                    </div>
+                                    <p class="help" x-show="dp.run && dp.run.recovery_status" x-text="'Recovery: ' + (dp.run && dp.run.recovery_status)"></p>
+                                    <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0 14px">
+                                        <template x-for="a in (dp.run ? dp.run.actions : [])" :key="a">
+                                            <button class="btn" :class="a === 'Retry' || a === 'Resume' ? 'primary' : ''" :disabled="dp.busy" @click="dpAction(a)" x-text="a"></button>
+                                        </template>
+                                        <button class="btn" x-show="dp.canFresh" :disabled="dp.busy" @click="dpAction('Fresh redeploy')">Fresh redeploy</button>
+                                    </div>
+                                    <p class="help" x-show="dp.msg" x-text="dp.msg"></p>
+                                    <ol class="tl">
+                                        <template x-for="st in (dp.run ? dp.run.stages : [])" :key="st.key">
+                                            <li class="tl-item" :class="'tl-' + st.status.toLowerCase()">
+                                                <span class="tl-dot"></span>
+                                                <div class="tl-body">
+                                                    <div class="row" style="justify-content:space-between;gap:8px;cursor:pointer" @click="dp.open[st.key] = !dp.open[st.key]">
+                                                        <strong x-text="st.label"></strong>
+                                                        <span class="help" x-text="st.status + (st.retry_count ? ' - retried ' + st.retry_count + 'x' : '') + (st.duration ? ' - ' + st.duration + ' s' : '')"></span>
+                                                    </div>
+                                                    <div class="help" x-text="st.description"></div>
+                                                    <div class="help" x-show="st.started_at" x-text="'Started ' + st.started_at + (st.completed_at ? ' - finished ' + st.completed_at : '')"></div>
+                                                    <div class="tl-err" x-show="st.error" x-text="st.error"></div>
+                                                    <pre class="tl-log" x-show="dp.open[st.key] && st.log" x-text="st.log"></pre>
+                                                    <p class="help" x-show="dp.open[st.key] && !st.log">No log for this step.</p>
+                                                </div>
+                                            </li>
+                                        </template>
+                                    </ol>
+                                </div>
+                            </template>
+                        </div>
                         <div x-show="tab === 'deployments'">
                             <template x-if="detailLoading"><div class="skeleton" style="height:60px"></div></template>
                             <template x-if="!detailLoading && !detail.deployments.length"><p class="help">No upgrades recorded for this application.</p></template>
@@ -412,8 +476,8 @@
             badgeClass(status) {
                 if (['Deployed', 'Completed', 'Success'].includes(status)) return 'ok';
                 if (['Failed', 'Build Failed', 'Unreachable'].includes(status)) return 'bad';
-                if (['Rolled Back'].includes(status)) return 'warn';
-                if (['Building', 'Deploying', 'Upgrading', 'Running', 'Migrating', 'Building Image'].includes(status)) return 'info run';
+                if (['Rolled Back', 'Paused', 'Interrupted', 'Cancelled'].includes(status)) return 'warn';
+                if (['Building', 'Deploying', 'Upgrading', 'Running', 'Retrying', 'Queued', 'Migrating', 'Building Image'].includes(status)) return 'info run';
                 return '';
             },
             mig: { backup: true, restart: true, state: {} },
@@ -648,8 +712,46 @@
                     this.mig.state = r.message || {};
                     if (this.mig.state.status === 'Running') this.pollMigrate(site);
                 }); this.detail = { deployments: [], logs: [] }; },
+            dp: { runs: [], run: null, loading: false, busy: false, msg: '', open: {}, canFresh: false, timer: null },
+            async loadDeployments(site, keep) {
+                if (!keep) { clearTimeout(this.dp.timer); this.dp = { runs: [], run: null, loading: true, busy: false, msg: '', open: {}, canFresh: false, timer: null }; }
+                try {
+                    const runs = (await frappe_call(API + 'deployment_history', { site: site.name }, 'GET')).message || [];
+                    this.dp.runs = runs;
+                    const want = (keep && this.dp.run && this.dp.run.name) || (runs[0] && runs[0].name);
+                    if (want) await this.loadRun(want, true);
+                } catch (e) { this.dp.msg = 'Could not load the deployments.'; }
+                this.dp.loading = false;
+            },
+            async loadRun(name, quiet) {
+                const r = (await frappe_call(API + 'deployment_timeline', { run: name }, 'GET')).message;
+                if (!r) return;
+                this.dp.run = r;
+                this.dp.canFresh = ['Failed', 'Paused', 'Interrupted', 'Cancelled', 'Completed'].includes(r.status) && !(r.status === 'Completed' && this.drawer && this.drawer.status === 'Deployed');
+                clearTimeout(this.dp.timer);
+                if (['Running', 'Retrying', 'Queued'].includes(r.status) && r.recovery_status !== 'Ready to deploy' && this.tab === 'timeline') {
+                    this.dp.timer = setTimeout(() => this.loadDeployments(this.drawer, true), 4000);
+                }
+            },
+            async dpAction(label) {
+                const run = this.dp.run; if (!run) return;
+                const map = { 'Retry': ['retry'], 'Resume': ['resume'], 'Pause': ['pause'], 'Cancel': ['cancel'], 'Fresh redeploy': ['redeploy', 'Fresh'] };
+                const [action, mode] = map[label];
+                const warn = { cancel: 'Cancel this deployment? Steps already done are kept; containers are not removed.', redeploy: 'Start a fresh redeployment from the first step? Existing data is not deleted.' }[action];
+                if (warn && !confirm(warn)) return;
+                this.dp.busy = true; this.dp.msg = '';
+                try {
+                    const r = (await frappe_call(API + 'deployment_action', { action, run: run.name, site: this.drawer.name, mode: mode || '' }, 'POST')).message || {};
+                    this.dp.msg = r.message || '';
+                    if (r.status === 'error') { toast(r.message, { type: 'danger' }); }
+                } catch (e) { this.dp.msg = 'The request failed: ' + (e && e.message ? e.message : 'no details'); }
+                this.dp.busy = false;
+                await this.loadDeployments(this.drawer, false);
+            },
             async selectTab(t) {
                 this.tab = t;
+                if (t === 'timeline') this.loadDeployments(this.drawer);
+                else clearTimeout(this.dp.timer);
                 if (t === 'backups') this.loadBackups();
                 if ((t === 'deployments' || t === 'logs') && !this.detail.loadedFor) {
                     this.detailLoading = true;

@@ -240,28 +240,30 @@ class thinkNXGSite(Document):
 
 	@frappe.whitelist()
 	def prepare_for_deployment(self) -> dict:
+		"""Validate and prepare the site. Recorded as a Deployment Run, so a later failure can be
+		resumed from here instead of starting again."""
+		from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
+
 		self.check_permission("write")
 		self.validate_server()
 		if self.status in ("Building", "Build Failed"):
 			frappe.throw(_("The custom image is not built yet."))
-		vars = self.get_deployment_vars()
-		self.status = "Deploying"
-		self.save()
-
-		try:
-			self._run("prepare_repo.yml")
-			self._run("render_pwd.yml", vars)
-			self.status = "Ready To Deploy"
-			self.last_deployed_at = frappe.utils.now_datetime()
-			self.save()
-			return {"status": 200, "message": _("Deployment prepared successfully")}
-		except Exception as exc:
-			return self._fail("prepare_for_deployment failed", exc)
+		run = runs.start_run(self.name, "Initial")
+		run.flags.ignore_permissions = True
+		run.save()
+		frappe.db.commit()
+		return runs.execute_run(run.name, until="render")
 
 	@frappe.whitelist()
 	def deploy_site(self) -> dict:
+		"""Start the site. A prepared site is deployed as a background Deployment Run (services, site
+		creation, app installation, health checks); a stopped site is simply started again."""
+		from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
+
 		self.check_permission("write")
 		self.validate_server()
+		if self.status != "Stopped":
+			return runs.deploy_prepared(self.name)
 		try:
 			self._run("compose_up.yml", timeout=60 * 30)
 			self.status = "Deployed"

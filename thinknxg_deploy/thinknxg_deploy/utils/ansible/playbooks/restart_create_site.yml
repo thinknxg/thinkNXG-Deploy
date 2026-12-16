@@ -1,0 +1,25 @@
+---
+# Run the create-site container again (it stopped after a failure). It only starts that one service;
+# the database and caches are not touched. The container skips site creation when the site exists,
+# so the apps are completed afterwards by install_missing_apps.yml.
+# Vars: bench_name
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Run create-site again
+      ansible.builtin.command:
+        argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, up, -d, --force-recreate, --no-deps, create-site]
+      args:
+        chdir: "{{ repo_dir }}"
+      changed_when: true

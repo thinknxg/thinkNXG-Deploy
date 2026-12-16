@@ -1,5 +1,6 @@
 frappe.ui.form.on('thinkNXG Site', {
 	refresh(frm) {
+		deployment_buttons(frm);
 		if (frm.doc.status === 'Not Deployed') {
 			frm
 				.add_custom_button(__('Prepare for Deployment'), () =>
@@ -383,4 +384,65 @@ function ssl_call(frm, method, args) {
 			frm.reload_doc();
 		},
 	});
+}
+
+function deployment_buttons(frm) {
+	if (frm.is_new()) return;
+	const api = 'thinknxg_deploy.api.deployment_';
+	frappe
+		.call({ method: `${api}history`, args: { site: frm.doc.name } })
+		.then((r) => {
+			const runs = r.message || [];
+			if (!runs.length) return;
+			const last = runs[0];
+			const group = __('Deployment');
+			const act = (action, mode) => () =>
+				frappe
+					.call({
+						method: `${api}action`,
+						type: 'POST',
+						args: {
+							action,
+							run: last.name,
+							site: frm.doc.name,
+							mode: mode || '',
+						},
+					})
+					.then((res) => {
+						const m = res.message || {};
+						frappe.show_alert({
+							message: m.message || __('Done'),
+							indicator: m.status === 'error' ? 'red' : 'green',
+						});
+						frm.reload_doc();
+					});
+			frm.add_custom_button(
+				__('Deployment Timeline'),
+				() => frappe.set_route('Form', 'Deployment Run', last.name),
+				group,
+			);
+			if (['Failed', 'Paused', 'Interrupted'].includes(last.status)) {
+				frm.add_custom_button(__('Resume Deployment'), act('resume'), group);
+				frm.add_custom_button(
+					__('Fresh Redeploy'),
+					act('redeploy', 'Fresh'),
+					group,
+				);
+			}
+			if (
+				['Running', 'Retrying', 'Queued'].includes(last.status) &&
+				last.recovery_status !== 'Ready to deploy'
+			) {
+				frm.add_custom_button(__('Pause Deployment'), act('pause'), group);
+			}
+			if (last.status === 'Failed' || last.status === 'Paused') {
+				frm.set_intro(
+					__(
+						'The last deployment stopped at: {0}. Open the deployment timeline for the cause and how to continue.',
+						[last.current_stage || ''],
+					),
+					'red',
+				);
+			}
+		});
 }

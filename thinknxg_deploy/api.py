@@ -816,3 +816,53 @@ def get_upgrade_status(upgrade: str) -> dict:
 		"from_image": doc.from_image,
 		"to_image": doc.to_image,
 	}
+
+
+# ---------------------------------------------------------------------------
+# Deployment runs: timeline, history, retry / resume / pause / cancel / redeploy
+# ---------------------------------------------------------------------------
+
+
+def _run_api(fn, *args, **kwargs) -> dict:
+	"""Errors come back as a short message, never as a traceback or a secret."""
+	try:
+		return fn(*args, **kwargs)
+	except frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.db.rollback()
+		return {"status": "error", "message": redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]}
+
+
+@frappe.whitelist()
+def deployment_history(site: str) -> list[dict]:
+	from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
+
+	return runs.history(site)
+
+
+@frappe.whitelist()
+def deployment_timeline(run: str) -> dict:
+	from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
+
+	return runs.timeline(run)
+
+
+@frappe.whitelist(methods=["POST"])
+def deployment_action(
+	action: str, run: str | None = None, site: str | None = None, mode: str | None = None
+) -> dict:
+	"""action: retry | resume | pause | cancel | redeploy (mode Resume or Fresh)."""
+	from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
+
+	if action == "retry" and run:
+		return _run_api(runs.retry_failed_stage, run)
+	if action == "resume" and run:
+		return _run_api(runs.resume, run)
+	if action == "pause" and run:
+		return _run_api(runs.request_pause, run)
+	if action == "cancel" and run:
+		return _run_api(runs.request_cancel, run)
+	if action == "redeploy" and site:
+		return _run_api(runs.redeploy, site, mode or "Resume", run)
+	frappe.throw(_("Unknown action."))

@@ -1,0 +1,105 @@
+{
+	"actions": [],
+	"creation": "2026-12-16 12:00:00.000000",
+	"doctype": "DocType",
+	"editable_grid": 1,
+	"engine": "InnoDB",
+	"field_order": [
+		"stage_key",
+		"label",
+		"description",
+		"sequence",
+		"status",
+		"started_at",
+		"completed_at",
+		"duration",
+		"retry_count",
+		"error",
+		"log"
+	],
+	"fields": [
+		{
+			"fieldname": "stage_key",
+			"fieldtype": "Data",
+			"label": "Stage Key",
+			"read_only": 1
+		},
+		{
+			"fieldname": "label",
+			"fieldtype": "Data",
+			"label": "Stage",
+			"in_list_view": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "description",
+			"fieldtype": "Small Text",
+			"label": "Description",
+			"read_only": 1
+		},
+		{
+			"fieldname": "sequence",
+			"fieldtype": "Int",
+			"label": "Order",
+			"read_only": 1
+		},
+		{
+			"fieldname": "status",
+			"fieldtype": "Select",
+			"label": "Status",
+			"options": "Pending\nRunning\nCompleted\nFailed\nPaused\nInterrupted\nRetrying\nCancelled",
+			"default": "Pending",
+			"in_list_view": 1,
+			"read_only": 1
+		},
+		{
+			"fieldname": "started_at",
+			"fieldtype": "Datetime",
+			"label": "Started",
+			"read_only": 1
+		},
+		{
+			"fieldname": "completed_at",
+			"fieldtype": "Datetime",
+			"label": "Completed",
+			"read_only": 1
+		},
+		{
+			"fieldname": "duration",
+			"fieldtype": "Float",
+			"label": "Duration (s)",
+			"read_only": 1
+		},
+		{
+			"fieldname": "retry_count",
+			"fieldtype": "Int",
+			"label": "Retries",
+			"read_only": 1,
+			"default": "0"
+		},
+		{
+			"fieldname": "error",
+			"fieldtype": "Small Text",
+			"label": "Error",
+			"read_only": 1
+		},
+		{
+			"fieldname": "log",
+			"fieldtype": "Long Text",
+			"label": "Log",
+			"read_only": 1
+		}
+	],
+	"istable": 1,
+	"links": [],
+	"modified": "2026-12-16 12:00:00.000000",
+	"modified_by": "Administrator",
+	"module": "thinkNXG Deploy",
+	"name": "Deployment Run Stage",
+	"owner": "Administrator",
+	"permissions": [],
+	"row_format": "Dynamic",
+	"sort_field": "creation",
+	"sort_order": "DESC",
+	"states": []
+}

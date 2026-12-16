@@ -1,0 +1,25 @@
+---
+# Read the module names of every app inside a bench image (nothing is started or changed).
+# Vars: docker_image
+# Marker: THINKNXG_MODULES {"<app>": ["<module>", ...]}   ({} when the image cannot be read)
+- hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - docker_image is match('^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,300}$')
+        quiet: true
+        fail_msg: "Invalid image name."
+
+    - name: Read the app modules from the image
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../files/image_modules.py {{ docker_image | quote }}"
+        executable: python3
+      register: modules
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ modules.stdout_lines | select('match', '^THINKNXG_MODULES ') | list | last | default('THINKNXG_MODULES {}') }}"
