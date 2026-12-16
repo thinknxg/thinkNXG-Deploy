@@ -307,15 +307,17 @@
                 </div>
             </div>
 
+            <p class="text-xs text-gray-500 mb-2" x-show="site.status !== 'Deployed'"
+                x-text="'Apps selected for this site. They are installed when the site is deployed; nothing is installed on the server yet.'"></p>
             <table class="w-full text-sm mb-4">
                 <thead>
                     <tr class="text-left text-xs text-gray-400">
                         <th class="py-1 w-8" x-show="site.status === 'Deployed'"></th>
                         <th class="py-1">App</th>
                         <th class="py-1">Branch / Tag</th>
-                        <th class="py-1">Version</th>
-                        <th class="py-1">Commit</th>
-                        <th class="py-1">Update</th>
+                        <th class="py-1" x-show="site.status === 'Deployed'">Version</th>
+                        <th class="py-1" x-show="site.status === 'Deployed'">Commit</th>
+                        <th class="py-1" x-show="site.status === 'Deployed'">Update</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -326,9 +328,9 @@
                             </td>
                             <td class="py-2 text-gray-900" x-text="app.app_name"></td>
                             <td class="py-2 text-gray-600" x-text="app.ref"></td>
-                            <td class="py-2 text-gray-600" x-text="app.installed_version || '-'"></td>
-                            <td class="py-2 text-gray-400 font-mono text-xs" x-text="(app.resolved_commit || '').slice(0, 10) || '-'"></td>
-                            <td class="py-2">
+                            <td class="py-2 text-gray-600" x-show="site.status === 'Deployed'" x-text="app.installed_version || '-'"></td>
+                            <td class="py-2 text-gray-400 font-mono text-xs" x-show="site.status === 'Deployed'" x-text="(app.resolved_commit || '').slice(0, 10) || '-'"></td>
+                            <td class="py-2" x-show="site.status === 'Deployed'">
                                 <span x-show="app.update_available" class="text-xs text-blue-700"
                                     x-text="app.available_ref ? `→ ${app.available_ref}` : 'new commits'"></span>
                                 <span x-show="!app.update_available" class="text-xs text-gray-400">-</span>
@@ -338,7 +340,7 @@
                 </tbody>
             </table>
 
-            <div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-4" x-show="site.status === 'Deployed'">
                 <span x-text="'Last checked: ' + (site.last_checked_for_updates || 'never')"></span>
                 <span>·</span>
                 <span x-text="'Last backup: ' + (site.last_backup_at || 'never')"></span>
