@@ -835,17 +835,29 @@ def _run_api(fn, *args, **kwargs) -> dict:
 
 
 @frappe.whitelist()
-def deployment_history(site: str) -> list[dict]:
+def deployment_history(site: str):
 	from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
 
-	return runs.history(site)
+	try:
+		return runs.history(site)
+	except frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.log_error(redact(frappe.get_traceback()), "Deployment history failed")
+		return {"status": "error", "message": redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]}
 
 
 @frappe.whitelist()
 def deployment_timeline(run: str) -> dict:
 	from thinknxg_deploy.thinknxg_deploy.doctype.deployment_run import deployment_run as runs
 
-	return runs.timeline(run)
+	try:
+		return runs.timeline(run)
+	except frappe.PermissionError:
+		raise
+	except Exception as e:
+		frappe.log_error(redact(frappe.get_traceback()), "Deployment timeline failed")
+		return {"status": "error", "message": redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]}
 
 
 @frappe.whitelist(methods=["POST"])

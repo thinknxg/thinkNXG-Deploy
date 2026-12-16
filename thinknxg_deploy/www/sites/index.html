@@ -291,7 +291,13 @@
                         </div>
                         <div x-show="tab === 'timeline'">
                             <template x-if="dp.loading && !dp.run"><div class="skeleton" style="height:60px"></div></template>
-                            <template x-if="!dp.loading && !dp.runs.length"><p class="help">No deployment has been recorded for this application yet. The next deployment will appear here, step by step.</p></template>
+                            <p class="help" x-show="dp.msg && !dp.runs.length" x-text="dp.msg"></p>
+                            <template x-if="!dp.loading && !dp.runs.length">
+                                <div>
+                                    <p class="help">No deployment has been recorded for this application yet. It was deployed before deployment tracking existed, or has not been deployed. A fresh redeployment checks every step on the server, installs only what is missing, and records each step here. Existing data is not deleted.</p>
+                                    <button class="btn primary" :disabled="dp.busy" @click="dpFresh()">Fresh redeploy</button>
+                                </div>
+                            </template>
                             <template x-if="dp.runs.length">
                                 <div>
                                     <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
@@ -716,7 +722,9 @@
             async loadDeployments(site, keep) {
                 if (!keep) { clearTimeout(this.dp.timer); this.dp = { runs: [], run: null, loading: true, busy: false, msg: '', open: {}, canFresh: false, timer: null }; }
                 try {
-                    const runs = (await frappe_call(API + 'deployment_history', { site: site.name }, 'GET')).message || [];
+                    const res = (await frappe_call(API + 'deployment_history', { site: site.name }, 'GET')).message || [];
+                    if (!Array.isArray(res)) { this.dp.msg = res.message || 'Could not load the deployments.'; this.dp.loading = false; return; }
+                    const runs = res;
                     this.dp.runs = runs;
                     const want = (keep && this.dp.run && this.dp.run.name) || (runs[0] && runs[0].name);
                     if (want) await this.loadRun(want, true);
@@ -726,12 +734,23 @@
             async loadRun(name, quiet) {
                 const r = (await frappe_call(API + 'deployment_timeline', { run: name }, 'GET')).message;
                 if (!r) return;
+                if (r.status === 'error') { this.dp.msg = r.message; return; }
                 this.dp.run = r;
-                this.dp.canFresh = ['Failed', 'Paused', 'Interrupted', 'Cancelled', 'Completed'].includes(r.status) && !(r.status === 'Completed' && this.drawer && this.drawer.status === 'Deployed');
+                this.dp.canFresh = !['Running', 'Retrying', 'Queued'].includes(r.status) || r.recovery_status === 'Ready to deploy';
                 clearTimeout(this.dp.timer);
                 if (['Running', 'Retrying', 'Queued'].includes(r.status) && r.recovery_status !== 'Ready to deploy' && this.tab === 'timeline') {
                     this.dp.timer = setTimeout(() => this.loadDeployments(this.drawer, true), 4000);
                 }
+            },
+            async dpFresh() {
+                if (!confirm('Run a fresh redeployment for ' + this.drawer.site_url + '? Each step is checked on the server and only missing work is done. Existing data is not deleted.')) return;
+                this.dp.busy = true; this.dp.msg = '';
+                try {
+                    const r = (await frappe_call(API + 'deployment_action', { action: 'redeploy', site: this.drawer.name, mode: 'Fresh' }, 'POST')).message || {};
+                    this.dp.msg = r.message || '';
+                } catch (e) { this.dp.msg = 'The request failed: ' + (e && e.message ? e.message : 'no details'); }
+                this.dp.busy = false;
+                await this.loadDeployments(this.drawer, false);
             },
             async dpAction(label) {
                 const run = this.dp.run; if (!run) return;

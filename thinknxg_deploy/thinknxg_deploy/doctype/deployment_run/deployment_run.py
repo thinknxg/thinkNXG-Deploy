@@ -777,10 +777,6 @@ def redeploy(site_name: str, mode: str = "Resume", source_run: str | None = None
 		return resume(run_name)
 	if mode != "Fresh":
 		frappe.throw(_("Unknown redeploy mode."))
-	if frappe.db.get_value("thinkNXG Site", site_name, "status") == "Deployed" and not frappe.db.exists(
-		"Deployment Run", {"site": site_name, "status": ["in", list(dr.RESUMABLE_RUN)]}
-	):
-		frappe.throw(_("The site is deployed and no deployment needs recovery."))
 	run = start_run(site_name, "Fresh")
 	_save(run)
 	_enqueue(run.name)

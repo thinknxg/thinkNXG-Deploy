@@ -316,3 +316,16 @@ class TestDeploymentRun(IntegrationTestCase):
 		self.assertEqual(out["status"], 200)
 		self.assertEqual(self.calls, ["compose_up.yml"])
 		self.assertFalse(frappe.db.exists("Deployment Run", {"site": self.name}))
+
+	def test_a_site_deployed_before_tracking_can_be_redeployed_and_checked(self):
+		frappe.db.set_value("thinkNXG Site", self.name, "status", "Deployed")
+		self.assertEqual(api.deployment_history(self.name), [])
+		# apps are missing on the server although the site says Deployed (the old flow never checked)
+		self.probe = dict(GOOD_PROBE, installed_apps=["frappe", "erpnext"])
+		out = api.deployment_action("redeploy", site=self.name, mode="Fresh")
+		self.assertEqual(out["status"], 200)
+		result = runs.execute_run(out["run"], user="Administrator")
+		self.assertEqual(result["status"], 500)
+		t = runs.timeline(out["run"])
+		self.assertEqual(t["error"]["app"], "thinknxg_rental")
+		self.assertIn("thinknxg_rental", t["stages"][5]["error"])
