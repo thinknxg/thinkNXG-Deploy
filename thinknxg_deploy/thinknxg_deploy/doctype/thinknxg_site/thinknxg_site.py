@@ -294,20 +294,69 @@ class thinkNXGSite(Document):
 		for key, value in values.items():
 			frappe.db.set_value("thinkNXG Site", self.name, key, value, update_modified=False)
 
+	def _profile_key(self) -> str:
+		return f"thinknxg_profile::{self.name}"
+
 	@frappe.whitelist()
 	def set_resource_profile(self, profile: str) -> dict:
-		"""Change how this site's containers share the server (priorities, caps, web workers)."""
+		"""Change how this site's containers share the server (priorities, caps, web workers).
+
+		Runs in the background: recreating the containers can take longer than a web request may."""
 		self.check_permission("write")
 		if profile not in resources.PROFILES:
 			frappe.throw(_("Unknown profile."))
 		if self.status != "Deployed":
 			frappe.throw(_("The site must be deployed before its profile can be changed."))
-		self._run("apply_resource_profile.yml", resources.profile_vars(profile), timeout=60 * 5)
-		self.db_set("resource_profile", profile, update_modified=False)
-		self.add_comment(
-			"Info", _("Resource profile set to {0} by {1}.").format(profile, frappe.session.user)
+		current = frappe.cache.get_value(self._profile_key(), use_local_cache=False) or {}
+		if current.get("status") == "Running":
+			frappe.throw(_("A profile change is already running for this site."))
+		frappe.cache.set_value(
+			self._profile_key(),
+			{"status": "Running", "profile": profile, "started_at": str(frappe.utils.now_datetime())},
+			expires_in_sec=60 * 60 * 24,
 		)
-		return {"status": "success", "profile": profile}
+		frappe.enqueue_doc(
+			"thinkNXG Site",
+			self.name,
+			"run_resource_profile",
+			queue="long",
+			timeout=60 * 15,
+			enqueue_after_commit=True,
+			profile=profile,
+			user=frappe.session.user,
+		)
+		return {"status": "Running", "profile": profile}
+
+	def run_resource_profile(self, profile: str, user: str = ""):
+		key = self._profile_key()
+		try:
+			self._run("apply_resource_profile.yml", resources.profile_vars(profile), timeout=60 * 12)
+			self.db_set("resource_profile", profile, update_modified=False)
+			self.add_comment(
+				"Info", _("Resource profile set to {0} by {1}.").format(profile, user or "system")
+			)
+			frappe.db.commit()
+			frappe.cache.set_value(
+				key,
+				{"status": "Done", "profile": profile, "finished_at": str(frappe.utils.now_datetime())},
+				expires_in_sec=60 * 60 * 24,
+			)
+		except Exception as exc:
+			frappe.log_error(redact(frappe.get_traceback(), self._secrets()), "apply_resource_profile failed")
+			frappe.cache.set_value(
+				key,
+				{
+					"status": "Failed",
+					"profile": profile,
+					"error": redact(frappe.utils.cstr(exc), self._secrets())[:1500],
+				},
+				expires_in_sec=60 * 60 * 24,
+			)
+
+	@frappe.whitelist()
+	def resource_profile_status(self) -> dict:
+		self.check_permission("read")
+		return frappe.cache.get_value(self._profile_key(), use_local_cache=False) or {"status": "Idle"}
 
 	@frappe.whitelist()
 	def ssl_prerequisites(self) -> dict:

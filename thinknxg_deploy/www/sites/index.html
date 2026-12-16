@@ -621,10 +621,18 @@
                 this.rp.busy = true; this.rp.error = '';
                 try {
                     const r = (await frappe_call(API + 'set_resource_profile', { site: site.name, profile: this.rp.value }, 'POST')).message || {};
-                    if (r.status === 'error') this.rp.error = r.message;
-                    else { site.resource_profile = this.rp.value; toast('Profile applied: ' + this.rp.value, { type: 'success' }); }
-                } catch (e) { this.rp.error = 'The request failed.'; }
-                finally { this.rp.busy = false; }
+                    if (r.status === 'error') { this.rp.error = r.message; this.rp.busy = false; return; }
+                    this.pollProfile(site, 0);
+                } catch (e) { this.rp.error = 'The request failed: ' + (e && e.message ? e.message : 'no details') + '. Check Activity Logs.'; this.rp.busy = false; }
+            },
+            async pollProfile(site, n) {
+                try {
+                    const r = (await frappe_call(API + 'resource_profile_status', { site: site.name }, 'POST')).message || {};
+                    if (r.status === 'Done') { site.resource_profile = r.profile; this.rp.busy = false; toast('Profile applied: ' + r.profile, { type: 'success' }); return; }
+                    if (r.status === 'Failed' || r.status === 'error') { this.rp.error = r.error || r.message || 'The profile could not be applied.'; this.rp.busy = false; return; }
+                } catch (e) { /* keep polling through a restart */ }
+                if (n > 200) { this.rp.error = 'Still running. Check again in a few minutes.'; this.rp.busy = false; return; }
+                setTimeout(() => this.pollProfile(site, n + 1), 3000);
             },
             async restart(site) {
                 if (!confirm('Restart the containers of ' + site.site_url + '? The site is unavailable for a short time.')) return;

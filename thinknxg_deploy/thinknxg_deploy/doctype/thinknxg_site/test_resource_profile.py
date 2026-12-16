@@ -54,9 +54,20 @@ class TestResourceProfile(IntegrationTestCase):
 		self.assertEqual(frappe.new_doc("thinkNXG Site").resource_profile, "Standard")
 		self.assertEqual(resources.profile_vars(None), resources.profile_vars("Standard"))
 
+	def apply(self, profile):
+		"""The API queues a background job; run that job now, as the worker would."""
+		queued = []
+		with patch.object(frappe, "enqueue_doc", lambda *a, **kw: queued.append((a, kw))):
+			out = api.set_resource_profile(self.name, profile)
+		if out.get("status") == "Running":
+			self.assertEqual(queued[0][0][2], "run_resource_profile")
+			frappe.get_doc("thinkNXG Site", self.name).run_resource_profile(profile, user="Administrator")
+		return out, api.resource_profile_status(self.name)
+
 	def test_applying_a_profile_sends_exactly_its_settings_then_records_it(self):
-		out = api.set_resource_profile(self.name, "Minimal")
-		self.assertEqual(out["status"], "success")
+		out, status = self.apply("Minimal")
+		self.assertEqual(out["status"], "Running")
+		self.assertEqual(status["status"], "Done")
 		call = self.runs[0]
 		self.assertEqual(call["playbook_path"], "apply_resource_profile.yml")
 		want = resources.profile_vars("Minimal")
@@ -64,17 +75,24 @@ class TestResourceProfile(IntegrationTestCase):
 		self.assertEqual(call["extra_vars"]["gunicorn_workers"], want["gunicorn_workers"])
 		self.assertEqual(self.profile(), "Minimal")
 
-	def test_a_failed_change_keeps_the_recorded_profile(self):
+	def test_a_failed_change_keeps_the_recorded_profile_and_reports_why(self):
 		self.result = {"status": "failed", "data": {"stderr": "boom"}}
-		out = api.set_resource_profile(self.name, "Light")
-		self.assertEqual(out["status"], "error")
+		_out, status = self.apply("Light")
+		self.assertEqual(status["status"], "Failed")
+		self.assertTrue(status["error"])
 		self.assertIn(self.profile(), (None, "Standard"))
 
-	def test_unknown_profile_and_stopped_site_are_refused(self):
-		self.assertEqual(api.set_resource_profile(self.name, "Turbo")["status"], "error")
+	def test_unknown_profile_and_stopped_site_are_refused_before_queueing(self):
+		self.assertEqual(self.apply("Turbo")[0]["status"], "error")
 		frappe.db.set_value("thinkNXG Site", self.name, "status", "Stopped")
-		self.assertEqual(api.set_resource_profile(self.name, "Light")["status"], "error")
+		self.assertEqual(self.apply("Light")[0]["status"], "error")
 		self.assertEqual(self.runs, [])
+
+	def test_a_second_change_is_refused_while_one_is_running(self):
+		frappe.cache.set_value(f"thinknxg_profile::{self.name}", {"status": "Running"}, expires_in_sec=60)
+		self.addCleanup(frappe.cache.delete_value, f"thinknxg_profile::{self.name}")
+		out = api.set_resource_profile(self.name, "Light")
+		self.assertEqual(out["status"], "error")
 
 	def test_upgrades_and_redeploys_keep_the_profile(self):
 		frappe.db.set_value("thinkNXG Site", self.name, "resource_profile", "Light")

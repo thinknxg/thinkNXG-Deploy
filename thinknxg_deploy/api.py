@@ -709,6 +709,11 @@ def set_resource_profile(site: str, profile: str) -> dict:
 	return _site_call(site, "set_resource_profile", profile=profile)
 
 
+@frappe.whitelist()
+def resource_profile_status(site: str) -> dict:
+	return _site_call(site, "resource_profile_status")
+
+
 PASSWORD_MIN, PASSWORD_MAX = 12, 128
 
 
