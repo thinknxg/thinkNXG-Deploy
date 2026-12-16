@@ -468,6 +468,164 @@ def get_metrics(server_name: str) -> dict:
 	}
 
 
+USAGE_TTL = 60 * 60
+
+
+def _usage_key(server_name: str) -> str:
+	return f"thinknxg_usage::{server_name}"
+
+
+def _cleanup_key(server_name: str) -> str:
+	return f"thinknxg_cleanup::{server_name}"
+
+
+@frappe.whitelist()
+def start_usage(server_name: str) -> dict:
+	"""Find out which sites and containers use the CPU, memory and disk of a server (background)."""
+	frappe.get_doc("Server", server_name).check_permission("read")
+	frappe.cache.set_value(
+		_usage_key(server_name),
+		{"status": "Measuring", "started_at": str(frappe.utils.now_datetime())},
+		expires_in_sec=USAGE_TTL,
+	)
+	frappe.enqueue(
+		"thinknxg_deploy.thinknxg_deploy.doctype.server.server.run_usage",
+		queue="default",
+		timeout=60 * 5,
+		server_name=server_name,
+		job_id=f"thinknxg_usage::{server_name}",
+		deduplicate=True,
+	)
+	return {"status": "Measuring"}
+
+
+def run_usage(server_name: str, **_ignored):
+	from thinknxg_deploy.stack import resources
+	from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message
+
+	key = _usage_key(server_name)
+	try:
+		result = run_playbook(
+			server_name=server_name, playbook_path="server_usage.yml", extra_vars={}, timeout=60 * 4
+		)
+		if result.get("status") != "success":
+			raise Exception(failure_message(result))
+		usage = (extract_marker(result, "THINKNXG_USAGE") or [None])[-1]
+		if not isinstance(usage, dict) or "containers" not in usage:
+			raise Exception(_("The server returned no usage data. Docker may not be installed."))
+		metrics = (frappe.cache.get_value(_metrics_key(server_name), use_local_cache=False) or {}).get(
+			"metrics"
+		)
+		summary = resources.summarise(usage)
+		by_project = {
+			resources.project_of(b): (n, u)
+			for n, b, u in frappe.get_all(
+				"thinkNXG Site",
+				filters={"server_name": server_name, "docstatus": ["<", 2]},
+				fields=["name", "bench_name", "site_url"],
+				as_list=True,
+			)
+		}
+		for row in summary["sites"]:
+			name, url = by_project.get(row["project"], (None, None))
+			row["site"], row["site_url"] = name, url
+		for row in summary["containers"]:
+			row["site_url"] = (by_project.get(row["project"]) or (None, None))[1]
+		frappe.cache.set_value(
+			key,
+			{
+				"status": "Done",
+				"measured_at": str(frappe.utils.now_datetime()),
+				"sites": summary["sites"],
+				"containers": summary["containers"][:12],
+				"host_top": usage.get("host_top", []),
+				"docker_df": usage.get("docker_df", []),
+				"journal": usage.get("journal", ""),
+				"recommendations": resources.recommend(summary, usage, metrics),
+			},
+			expires_in_sec=USAGE_TTL,
+		)
+	except Exception as exc:
+		frappe.cache.set_value(key, {"status": "Failed", "error": str(exc)[:1000]}, expires_in_sec=USAGE_TTL)
+
+
+@frappe.whitelist()
+def get_usage(server_name: str) -> dict:
+	frappe.get_doc("Server", server_name).check_permission("read")
+	return frappe.cache.get_value(_usage_key(server_name), use_local_cache=False) or {
+		"status": "Not Measured"
+	}
+
+
+CLEANUP_OPTIONS = ("images", "build_cache", "logs", "journal", "apt")
+
+
+@frappe.whitelist(methods=["POST"])
+def start_cleanup(server_name: str, options: list | str | None = None) -> dict:
+	"""Free disk space on a server (System Managers only): unused Docker data, big logs, caches."""
+	frappe.only_for("System Manager")
+	frappe.get_doc("Server", server_name).check_permission("write")
+	if isinstance(options, str):
+		options = frappe.parse_json(options)
+	chosen = {o: True for o in (options or []) if o in CLEANUP_OPTIONS}
+	if not chosen:
+		frappe.throw(_("Choose what to clean."))
+	frappe.cache.set_value(
+		_cleanup_key(server_name),
+		{"status": "Running", "started_at": str(frappe.utils.now_datetime())},
+		expires_in_sec=USAGE_TTL,
+	)
+	frappe.enqueue(
+		"thinknxg_deploy.thinknxg_deploy.doctype.server.server.run_cleanup",
+		queue="long",
+		timeout=60 * 15,
+		server_name=server_name,
+		options=chosen,
+		user=frappe.session.user,
+		job_id=f"thinknxg_cleanup::{server_name}",
+		deduplicate=True,
+	)
+	return {"status": "Running"}
+
+
+def run_cleanup(server_name: str, options: dict, user: str = "", **_ignored):
+	from thinknxg_deploy.utils.ansible_runner import extract_marker, failure_message
+
+	key = _cleanup_key(server_name)
+	try:
+		result = run_playbook(
+			server_name=server_name,
+			playbook_path="server_cleanup.yml",
+			extra_vars={o: bool(options.get(o)) for o in CLEANUP_OPTIONS},
+			timeout=60 * 14,
+		)
+		if result.get("status") != "success":
+			raise Exception(failure_message(result))
+		out = (extract_marker(result, "THINKNXG_CLEANUP") or [None])[-1]
+		if not isinstance(out, dict):
+			raise Exception(_("The server returned no result."))
+		out["freed_bytes"] = max(0, int(out.get("used_before", 0)) - int(out.get("used_after", 0)))
+		frappe.cache.set_value(
+			key,
+			{"status": "Done", "finished_at": str(frappe.utils.now_datetime()), "result": out},
+			expires_in_sec=USAGE_TTL,
+		)
+		doc = frappe.get_doc("Server", server_name)
+		doc.add_comment(
+			"Info",
+			_("Disk cleanup by {0}: {1} MB freed.").format(user or "system", out["freed_bytes"] // 1024**2),
+		)
+		frappe.db.commit()
+	except Exception as exc:
+		frappe.cache.set_value(key, {"status": "Failed", "error": str(exc)[:1000]}, expires_in_sec=USAGE_TTL)
+
+
+@frappe.whitelist()
+def get_cleanup(server_name: str) -> dict:
+	frappe.get_doc("Server", server_name).check_permission("read")
+	return frappe.cache.get_value(_cleanup_key(server_name), use_local_cache=False) or {"status": "Idle"}
+
+
 @frappe.whitelist()
 def get_site_scan(server_name: str) -> dict:
 	"""State of the last scan, with one row per site found."""

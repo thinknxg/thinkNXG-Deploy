@@ -696,6 +696,19 @@ def set_certificate_email(server: str, email: str) -> dict:
 		return {"status": "error", "message": redact(frappe.utils.strip_html(frappe.utils.cstr(e)))[:500]}
 
 
+@frappe.whitelist()
+def resource_profiles() -> list[dict]:
+	from thinknxg_deploy.stack import resources
+
+	return [{"name": n, "summary": resources.PROFILES[n]["summary"]} for n in resources.profile_names()]
+
+
+@frappe.whitelist(methods=["POST"])
+def set_resource_profile(site: str, profile: str) -> dict:
+	frappe.only_for("System Manager")
+	return _site_call(site, "set_resource_profile", profile=profile)
+
+
 PASSWORD_MIN, PASSWORD_MAX = 12, 128
 
 

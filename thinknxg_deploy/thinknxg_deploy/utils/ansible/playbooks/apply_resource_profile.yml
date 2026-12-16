@@ -1,0 +1,112 @@
+---
+# Apply a resource profile to one deployed site by editing its existing compose file in place.
+# Image, volumes, passwords and data are not touched, so this is safe for upgraded and imported
+# sites. Validated with `docker compose config` first and rolled back if it does not validate.
+# Containers whose settings changed are recreated (the database too, which takes a few seconds).
+#
+# Vars: bench_name, gunicorn_workers, gunicorn_threads,
+#       resource_lines: {service: ["cpu_shares: 512", 'cpus: "0.5"', ...]}
+- hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    repo_dir: "/home/{{ bench_name }}"
+    project: "{{ bench_name | regex_replace('[^a-zA-Z0-9_-]', '_') | lower }}"
+    mark: "# thinknxg-resources"
+    allowed_services: [backend, frontend, websocket, queue-short, queue-long, scheduler, db, redis-cache, redis-queue]
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - bench_name is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$')
+          - gunicorn_workers | int >= 1
+          - gunicorn_workers | int <= 16
+          - gunicorn_threads | int >= 1
+          - gunicorn_threads | int <= 32
+          - (resource_lines | dict2items | map(attribute='key') | list | difference(allowed_services) | length) == 0
+        quiet: true
+        fail_msg: "Invalid parameters."
+
+    - name: Validate every setting line
+      ansible.builtin.assert:
+        that:
+          - "item.1 is match('^(cpu_shares: [0-9]{1,5}|cpus: \"[0-9]{1,2}(\\.[0-9]{1,2})?\"|mem_limit: [0-9]{1,5}[mg])$')"
+        quiet: true
+        fail_msg: "Invalid setting."
+      loop: "{{ resource_lines | dict2items | subelements('value') }}"
+      loop_control:
+        label: "{{ item.0.key }}"
+
+    - name: Check the compose file exists
+      ansible.builtin.stat:
+        path: "{{ repo_dir }}/pwd.yml"
+      register: pwd_stat
+
+    - name: Stop when the site has no compose file
+      ansible.builtin.fail:
+        msg: "This site has no thinkNXG compose file to change."
+      when: not pwd_stat.stat.exists
+
+    - name: Apply
+      block:
+        - name: Keep a copy of the compose file
+          ansible.builtin.copy:
+            src: "{{ repo_dir }}/pwd.yml"
+            dest: "{{ repo_dir }}/pwd.yml.before-resources"
+            remote_src: true
+            mode: "0600"
+
+        - name: Remove earlier profile settings
+          ansible.builtin.lineinfile:
+            path: "{{ repo_dir }}/pwd.yml"
+            regexp: '^\s+(cpu_shares|cpus|mem_limit): .*# thinknxg-resources\s*$'
+            state: absent
+
+        # `replace`, not `lineinfile`: lineinfile skips a line that already exists elsewhere in the
+        # file, and several services share the same setting.
+        - name: Add the profile settings
+          ansible.builtin.replace:
+            path: "{{ repo_dir }}/pwd.yml"
+            regexp: '^(  {{ item.0.key }}:)[ \t]*$'
+            replace: '\g<1>\n    {{ item.1 }}  {{ mark }}'
+          loop: "{{ resource_lines | dict2items | subelements('value') }}"
+          loop_control:
+            label: "{{ item.0.key }}"
+
+        - name: Set the web worker counts
+          ansible.builtin.replace:
+            path: "{{ repo_dir }}/pwd.yml"
+            regexp: '(GUNICORN_{{ item.name }}: \$\{GUNICORN_{{ item.name }}:-)[0-9]+(\})'
+            replace: '\g<1>{{ item.value }}\g<2>'
+          loop:
+            - { name: WORKERS, value: "{{ gunicorn_workers | int }}" }
+            - { name: THREADS, value: "{{ gunicorn_threads | int }}" }
+
+        - name: Validate the new compose file
+          ansible.builtin.command:
+            argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, config, --quiet]
+          args:
+            chdir: "{{ repo_dir }}"
+          changed_when: false
+
+        - name: Recreate the containers whose settings changed
+          ansible.builtin.command:
+            argv: [docker, compose, -p, "{{ project }}", -f, pwd.yml, up, -d, --pull, never, --remove-orphans]
+          args:
+            chdir: "{{ repo_dir }}"
+
+        - name: Report
+          ansible.builtin.debug:
+            msg: "THINKNXG_RESOURCES {{ {'applied': true} | to_json }}"
+      rescue:
+        - name: Restore the previous compose file
+          ansible.builtin.copy:
+            src: "{{ repo_dir }}/pwd.yml.before-resources"
+            dest: "{{ repo_dir }}/pwd.yml"
+            remote_src: true
+            mode: "0600"
+          ignore_errors: true
+
+        - name: Stop with a clear message
+          ansible.builtin.fail:
+            msg: "The profile was not applied and the previous configuration was restored."

@@ -189,6 +189,18 @@
                                         <div><button class="btn" :disabled="!!busy[drawer.name]" @click="restart(drawer)">Restart site</button></div>
                                     </div></div>
                                     <div class="card"><div class="card-body stack">
+                                        <div><b>Resource profile</b>
+                                            <p class="help" style="margin:2px 0 0">Controls how this application shares the server's CPU and memory. Use it when the server is busy. Nothing is deleted. The containers restart briefly (the database for a few seconds).</p></div>
+                                        <select class="input" x-model="rp.value" :disabled="!!rp.busy" style="max-width:260px">
+                                            <template x-for="p in rp.list" :key="p.name"><option :value="p.name" x-text="p.name + (p.name === (drawer.resource_profile || 'Standard') ? ' (current)' : '')"></option></template>
+                                        </select>
+                                        <p class="help" style="margin:0" x-text="(rp.list.find(p => p.name === rp.value) || {}).summary"></p>
+                                        <div class="row wrap">
+                                            <button class="btn primary" :disabled="!!rp.busy || rp.value === (drawer.resource_profile || 'Standard')" @click="applyProfile(drawer)" x-text="rp.busy ? 'Applying…' : 'Apply profile'"></button>
+                                        </div>
+                                        <div class="notice bad" x-show="rp.error" x-text="rp.error"></div>
+                                    </div></div>
+                                    <div class="card"><div class="card-body stack">
                                         <div><b>Administrator password</b>
                                             <p class="help" style="margin:2px 0 0">Sets a new password for the <span class="mono">Administrator</span> user of this site and signs out its current sessions. The password is sent securely and is not kept in any log. System Managers only.</p></div>
                                         <div x-show="!pw.open"><button class="btn" @click="openPassword()">Change admin password</button></div>
@@ -599,6 +611,21 @@
                 } catch (e) { this.ssl.error = 'The request failed.'; }
                 finally { this.ssl.busy = false; }
             },
+            rp: { list: [], value: 'Standard', busy: false, error: '' },
+            async loadProfiles(site) {
+                this.rp.error = ''; this.rp.value = site.resource_profile || 'Standard';
+                if (!this.rp.list.length) { try { this.rp.list = (await frappe_call(API + 'resource_profiles', {}, 'GET')).message || []; } catch (e) { } }
+            },
+            async applyProfile(site) {
+                if (!confirm('Apply the ' + this.rp.value + ' profile to ' + site.site_url + '? Its containers restart briefly.')) return;
+                this.rp.busy = true; this.rp.error = '';
+                try {
+                    const r = (await frappe_call(API + 'set_resource_profile', { site: site.name, profile: this.rp.value }, 'POST')).message || {};
+                    if (r.status === 'error') this.rp.error = r.message;
+                    else { site.resource_profile = this.rp.value; toast('Profile applied: ' + this.rp.value, { type: 'success' }); }
+                } catch (e) { this.rp.error = 'The request failed.'; }
+                finally { this.rp.busy = false; }
+            },
             async restart(site) {
                 if (!confirm('Restart the containers of ' + site.site_url + '? The site is unavailable for a short time.')) return;
                 const r = await this.call(site, 'restart_site', { site: site.name });
@@ -606,7 +633,7 @@
             },
             open(site) {
                 this.drawer = site; this.tab = 'health'; this.mig.state = {};
-                this.pw = { open: false, value: '', confirm: '', show: false, busy: false, msg: '', ok: false }; this.sslReset(); clearInterval(this.bkTimer); this.bk = { rows: [], restores: [], overview: { settings: {} }, loading: false, starting: false, pick: null, dlg: null, rs: {}, restoring: false, restoreState: null, log: '' };
+                this.pw = { open: false, value: '', confirm: '', show: false, busy: false, msg: '', ok: false }; this.sslReset(); this.loadProfiles(site); clearInterval(this.bkTimer); this.bk = { rows: [], restores: [], overview: { settings: {} }, loading: false, starting: false, pick: null, dlg: null, rs: {}, restoring: false, restoreState: null, log: '' };
                 frappe_call(API + 'get_migrate_status', { site: site.name }).then((r) => {
                     this.mig.state = r.message || {};
                     if (this.mig.state.status === 'Running') this.pollMigrate(site);

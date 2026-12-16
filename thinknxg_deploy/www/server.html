@@ -73,6 +73,30 @@
             <div id="m-err" class="notice bad hide"></div>
         </div>
     </div>
+
+    <div class="card" style="margin-top:16px" id="usage-card">
+        <div class="card-head">
+            <div><h2>What is using this server</h2><p id="u-when">Find the sites and containers that use the CPU, memory and disk, with recommendations.</p></div>
+            <button class="btn accent" id="btn-usage">Analyse usage</button>
+        </div>
+        <div class="card-body stack">
+            <div id="u-err" class="notice bad hide"></div>
+            <div id="u-recs" class="stack"></div>
+            <div id="u-sites"></div>
+            <div id="u-containers"></div>
+            <div id="u-disk"></div>
+            <div id="u-clean" class="hide stack">
+                <h3 style="margin:8px 0 0;font-size:13px">Free up disk space</h3>
+                <p class="help" style="margin:0">Only unused or expendable data is removed. Running containers, volumes, databases, tagged images and backups are never touched.</p>
+                <label class="row"><input type="checkbox" data-clean="images" checked> Unused untagged Docker images</label>
+                <label class="row"><input type="checkbox" data-clean="build_cache" checked> Docker build cache older than 3 days</label>
+                <label class="row"><input type="checkbox" data-clean="logs" checked> Empty container logs over 50 MB</label>
+                <label class="row"><input type="checkbox" data-clean="journal"> Cut the system journal to 7 days</label>
+                <label class="row"><input type="checkbox" data-clean="apt"> Clear downloaded package files</label>
+                <div class="row wrap"><button class="btn primary" id="btn-clean">Free up space</button><span class="help" id="c-out"></span></div>
+            </div>
+        </div>
+    </div>
 </section>
 
 <section data-pane="apps" class="hide">
@@ -180,6 +204,64 @@
     });
     frappe_call(M + "get_metrics", { server_name: SERVER }).then(function (r) { if (r.message && r.message.status === "Done") render(r.message); });
 
+
+    // ---- Usage analysis and cleanup ----
+    function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+    function mb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB"; }
+    function renderUsage(u) {
+        $("#u-err").classList.add("hide");
+        $("#u-when").textContent = "Measured " + (window.tnxAgo ? window.tnxAgo(u.measured_at) : u.measured_at) + " over SSH. CPU is shown in cores (1.0 = one full core).";
+        var recs = (u.recommendations || []).map(function (r) {
+            var cls = r.level === "bad" ? "bad" : r.level === "warn" ? "warn" : "info";
+            return '<div class="notice ' + cls + '" style="flex-direction:column;gap:2px"><b>' + esc(r.title) + "</b><span>" + esc(r.detail) + "</span></div>";
+        }).join("");
+        $("#u-recs").innerHTML = recs;
+        var rows = (u.sites || []).map(function (x) {
+            var name = x.site_url ? esc(x.site_url) : esc(x.project);
+            return "<tr><td><b>" + name + '</b><div class="cell-sub">' + esc(x.project) + "</div></td><td>" + x.cpu_cores.toFixed(2) + "</td><td>" + mb(x.mem_bytes) + "</td><td>" + x.containers + "</td><td>" + (x.problems ? '<span class="badge bad">' + x.problems + " restarting</span>" : "") + "</td><td>" + (x.site ? '<a class="btn sm" href="/sites">Open</a>' : "") + "</td></tr>";
+        }).join("");
+        $("#u-sites").innerHTML = rows ? '<h3 style="margin:8px 0;font-size:13px">By application</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Application</th><th>CPU (cores)</th><th>Memory</th><th>Containers</th><th></th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="help">No Docker containers are running on this server.</p>';
+        var crow = (u.containers || []).slice(0, 8).map(function (c) {
+            return "<tr><td class='mono'>" + esc(c.name) + "</td><td>" + c.cpu_cores.toFixed(2) + "</td><td>" + mb(c.mem_bytes) + "</td><td>" + (c.limited ? "Yes" : "No") + "</td><td>" + (c.restarts || 0) + "</td></tr>";
+        }).join("");
+        var host = (u.host_top || []).slice(0, 5).map(function (h) { return "<tr><td class='mono'>" + esc(h.comm) + "</td><td>" + esc(h.cpu) + "%</td><td>" + esc(h.mem) + "%</td></tr>"; }).join("");
+        $("#u-containers").innerHTML = (crow ? '<h3 style="margin:14px 0 8px;font-size:13px">Busiest containers</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Container</th><th>CPU (cores)</th><th>Memory</th><th>Limited</th><th>Restarts</th></tr></thead><tbody>' + crow + "</tbody></table></div>" : "") +
+            (host ? '<h3 style="margin:14px 0 8px;font-size:13px">Busiest processes on the server</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Process</th><th>CPU %</th><th>Memory %</th></tr></thead><tbody>' + host + "</tbody></table></div>" : "");
+        var df = (u.docker_df || []).map(function (d) { return "<tr><td>" + esc(d.type) + "</td><td>" + esc(d.count) + "</td><td>" + esc(d.size) + "</td><td>" + esc(d.reclaimable) + "</td></tr>"; }).join("");
+        $("#u-disk").innerHTML = df ? '<h3 style="margin:14px 0 8px;font-size:13px">Docker disk use</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Type</th><th>Items</th><th>Size</th><th>Can be freed</th></tr></thead><tbody>' + df + "</tbody></table></div>" + (u.journal ? '<p class="help">' + esc(u.journal) + "</p>" : "") : "";
+        $("#u-clean").classList.remove("hide");
+    }
+    async function pollUsage(n) {
+        var r = (await frappe_call(M + "get_usage", { server_name: SERVER })).message || {};
+        if (r.status === "Done") { renderUsage(r); $("#btn-usage").disabled = false; }
+        else if (r.status === "Failed") { var e = $("#u-err"); e.textContent = r.error || "The analysis failed."; e.classList.remove("hide"); $("#btn-usage").disabled = false; $("#u-when").textContent = "Analysis failed."; }
+        else if (n > 60) { $("#u-err").textContent = "Timed out waiting for the server."; $("#u-err").classList.remove("hide"); $("#btn-usage").disabled = false; }
+        else setTimeout(function () { pollUsage(n + 1); }, 2500);
+    }
+    $("#btn-usage").addEventListener("click", async function () {
+        this.disabled = true; $("#u-err").classList.add("hide"); $("#u-when").textContent = "Analysing… this takes a few seconds.";
+        // a fresh CPU/memory/disk reading makes the recommendations accurate
+        try { await frappe_call(M + "start_metrics", { server_name: SERVER }); await poll(0); } catch (e) { }
+        await frappe_call(M + "start_usage", { server_name: SERVER });
+        pollUsage(0);
+    });
+    frappe_call(M + "get_usage", { server_name: SERVER }).then(function (r) { if (r.message && r.message.status === "Done") renderUsage(r.message); });
+    async function pollClean(n) {
+        var r = (await frappe_call(M + "get_cleanup", { server_name: SERVER })).message || {};
+        var out = $("#c-out");
+        if (r.status === "Done") { out.textContent = "Freed " + mb(r.result.freed_bytes) + ". " + mb(r.result.free_after) + " free now."; $("#btn-clean").disabled = false; toast("Disk cleanup finished", { type: "success" }); }
+        else if (r.status === "Failed") { out.textContent = r.error || "Cleanup failed."; $("#btn-clean").disabled = false; }
+        else if (n > 300) { out.textContent = "Still running. Check again later."; $("#btn-clean").disabled = false; }
+        else setTimeout(function () { pollClean(n + 1); }, 3000);
+    }
+    $("#btn-clean").addEventListener("click", async function () {
+        var opts = Array.prototype.map.call(document.querySelectorAll("[data-clean]:checked"), function (el) { return el.dataset.clean; });
+        if (!opts.length) { toast("Choose what to clean.", { type: "danger" }); return; }
+        if (!confirm("Free up disk space on this server now?")) return;
+        this.disabled = true; $("#c-out").textContent = "Cleaning…";
+        try { await frappe_call(M + "start_cleanup", { server_name: SERVER, options: JSON.stringify(opts) }); pollClean(0); }
+        catch (e) { this.disabled = false; $("#c-out").textContent = "Cleanup could not start."; }
+    });
     var prep = $("#btn-prepare");
     if (prep) prep.addEventListener("click", async function () {
         if (!confirm("Install or update Docker and Compose on this server? Existing containers are not touched.")) return;

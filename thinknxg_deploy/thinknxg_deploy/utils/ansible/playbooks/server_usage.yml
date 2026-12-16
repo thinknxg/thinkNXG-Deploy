@@ -1,0 +1,17 @@
+---
+# Read-only: per-container CPU/memory, busiest host processes and Docker disk use.
+# Prints: THINKNXG_USAGE {json}
+- hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Collect usage
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../files/container_stats.py"
+        executable: python3
+      register: usage
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ usage.stdout_lines | select('match', '^THINKNXG_USAGE ') | list | last | default('THINKNXG_USAGE {}') }}"

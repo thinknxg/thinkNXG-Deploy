@@ -9,7 +9,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import random_string
 
-from thinknxg_deploy.stack import catalog, ssl_check
+from thinknxg_deploy.stack import catalog, resources, ssl_check
 from thinknxg_deploy.stack.compat import newer_tags
 from thinknxg_deploy.stack.gitrepo import REF_TAG, GitClient, GitOperationError
 from thinknxg_deploy.stack.redact import redact
@@ -42,6 +42,7 @@ class thinkNXGSite(Document):
 		last_deployed_at: DF.Datetime | None
 		server_name: DF.Link
 		site_url: DF.Data | None
+		resource_profile: DF.Literal["Standard", "Light", "Minimal"]
 		ssl_checked_on: DF.Datetime | None
 		ssl_enabled: DF.Check
 		ssl_expires_on: DF.Date | None
@@ -187,6 +188,8 @@ class thinkNXGSite(Document):
 			"redis_image": version.redis_image or "redis:8.6-alpine",
 			"site_url": self.site_url or "",
 			"bench_name": self.bench_name or "",
+			# kept in every render (deploy, upgrade, rollback) so a profile survives them
+			**resources.profile_vars(self.resource_profile),
 		}
 
 	def get_deployment_vars(self) -> dict:
@@ -290,6 +293,21 @@ class thinkNXGSite(Document):
 		values["ssl_checked_on"] = frappe.utils.now_datetime()
 		for key, value in values.items():
 			frappe.db.set_value("thinkNXG Site", self.name, key, value, update_modified=False)
+
+	@frappe.whitelist()
+	def set_resource_profile(self, profile: str) -> dict:
+		"""Change how this site's containers share the server (priorities, caps, web workers)."""
+		self.check_permission("write")
+		if profile not in resources.PROFILES:
+			frappe.throw(_("Unknown profile."))
+		if self.status != "Deployed":
+			frappe.throw(_("The site must be deployed before its profile can be changed."))
+		self._run("apply_resource_profile.yml", resources.profile_vars(profile), timeout=60 * 5)
+		self.db_set("resource_profile", profile, update_modified=False)
+		self.add_comment(
+			"Info", _("Resource profile set to {0} by {1}.").format(profile, frappe.session.user)
+		)
+		return {"status": "success", "profile": profile}
 
 	@frappe.whitelist()
 	def ssl_prerequisites(self) -> dict:

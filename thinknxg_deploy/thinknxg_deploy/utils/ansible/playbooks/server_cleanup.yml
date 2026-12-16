@@ -1,0 +1,72 @@
+---
+# Free disk space on a server. Only things that can be recreated or are expendable:
+#   images:     dangling (untagged) Docker images. Tagged images, including the ones kept for
+#               rollback, and anything a container uses, are never removed.
+#   build_cache: Docker build cache older than 3 days.
+#   logs:       container logs over 50 MB are emptied (the running container is not touched).
+#   journal:    the system journal is cut to 7 days.
+#   apt:        downloaded package files.
+# Vars: images, build_cache, logs, journal, apt (booleans). Prints THINKNXG_CLEANUP {json}.
+- hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate parameters
+      ansible.builtin.assert:
+        that:
+          - images | default(false) | bool in [true, false]
+          - build_cache | default(false) | bool in [true, false]
+          - logs | default(false) | bool in [true, false]
+          - journal | default(false) | bool in [true, false]
+          - apt | default(false) | bool in [true, false]
+        quiet: true
+
+    - name: Disk use before
+      ansible.builtin.shell: df -B1 --output=used,avail / | tail -n 1
+      register: before
+      changed_when: false
+
+    - name: Remove dangling images
+      ansible.builtin.command: docker image prune -f
+      when: images | default(false) | bool
+      changed_when: true
+
+    - name: Remove old build cache
+      ansible.builtin.command: docker builder prune -f --filter until=72h
+      when: build_cache | default(false) | bool
+      changed_when: true
+      failed_when: false
+
+    - name: Empty container logs over 50 MB
+      ansible.builtin.shell: |
+        find /var/lib/docker/containers -maxdepth 2 -name '*-json.log' -size +50M -print -exec truncate -s 0 {} \;
+      register: truncated
+      when: logs | default(false) | bool
+      changed_when: truncated.stdout | default('') | length > 0
+
+    - name: Trim the system journal
+      ansible.builtin.command: journalctl --vacuum-time=7d
+      when: journal | default(false) | bool
+      changed_when: true
+      failed_when: false
+
+    - name: Clear downloaded package files
+      ansible.builtin.command: apt-get clean
+      when: apt | default(false) | bool
+      changed_when: true
+      failed_when: false
+
+    - name: Disk use after
+      ansible.builtin.shell: df -B1 --output=used,avail / | tail -n 1
+      register: after
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          THINKNXG_CLEANUP {{ {
+            'used_before': (before.stdout.split()[0] | int),
+            'used_after': (after.stdout.split()[0] | int),
+            'free_after': (after.stdout.split()[1] | int),
+            'logs_emptied': (truncated.stdout_lines | default([])) | length
+          } | to_json }}

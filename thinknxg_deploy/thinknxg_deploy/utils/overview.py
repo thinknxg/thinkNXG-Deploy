@@ -125,6 +125,7 @@ def sites() -> list[dict]:
 			"framework_app",
 			"ssl_enabled",
 			"ssl_status",
+			"resource_profile",
 			"ssl_expires_on",
 			"updates_available",
 			"last_backup_at",
