@@ -27,7 +27,8 @@ What a profile cannot do: it shares the CPU more fairly, it does not make work d
 
 In the same card (System Managers only), choose what to clean:
 
-- unused untagged Docker images (tagged images, including the ones kept for rollback, are never removed);
+- unused untagged Docker images;
+- unused Docker images older than 7 days. This is where old tagged builds are cleared. An image is kept if any container (running or stopped) uses it, if a site uses it (including its custom and previous custom image), if a recent upgrade or rollback refers to it, or if it is the default image of a version. Docker itself also refuses to remove an image in use;
 - Docker build cache older than 3 days;
 - container logs over 50 MB (the logs are emptied, the containers are not touched);
 - the system journal beyond 7 days;

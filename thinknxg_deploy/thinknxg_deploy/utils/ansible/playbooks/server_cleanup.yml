@@ -1,12 +1,14 @@
 ---
 # Free disk space on a server. Only things that can be recreated or are expendable:
-#   images:     dangling (untagged) Docker images. Tagged images, including the ones kept for
-#               rollback, and anything a container uses, are never removed.
+#   images:     dangling (untagged) Docker images.
+#   old_images: tagged images that no container uses, that are older than old_images_days, and that
+#               the manager does not list in protected_images (sites, upgrades, rollbacks, defaults).
 #   build_cache: Docker build cache older than 3 days.
 #   logs:       container logs over 50 MB are emptied (the running container is not touched).
 #   journal:    the system journal is cut to 7 days.
 #   apt:        downloaded package files.
-# Vars: images, build_cache, logs, journal, apt (booleans). Prints THINKNXG_CLEANUP {json}.
+# Vars: images, old_images, build_cache, logs, journal, apt (booleans), protected_images (list),
+#       old_images_days, dry_run. Prints THINKNXG_CLEANUP {json}.
 - hosts: all
   become: true
   gather_facts: false
@@ -15,6 +17,8 @@
       ansible.builtin.assert:
         that:
           - images | default(false) | bool in [true, false]
+          - old_images | default(false) | bool in [true, false]
+          - old_images_days | default(7) | int >= 1
           - build_cache | default(false) | bool in [true, false]
           - logs | default(false) | bool in [true, false]
           - journal | default(false) | bool in [true, false]
@@ -29,6 +33,19 @@
     - name: Remove dangling images
       ansible.builtin.command: docker image prune -f
       when: images | default(false) | bool
+      changed_when: true
+
+    - name: Remove old unused images
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../files/prune_images.py {{ {'protected': protected_images | default([]), 'days': old_images_days | default(7) | int, 'dry_run': dry_run | default(false) | bool} | to_json | b64encode }}"
+        executable: python3
+      register: pruned
+      when: old_images | default(false) | bool
+      changed_when: true
+
+    - name: Remove dangling images left behind
+      ansible.builtin.command: docker image prune -f
+      when: (old_images | default(false) | bool) and not (dry_run | default(false) | bool)
       changed_when: true
 
     - name: Remove old build cache
@@ -68,5 +85,6 @@
             'used_before': (before.stdout.split()[0] | int),
             'used_after': (after.stdout.split()[0] | int),
             'free_after': (after.stdout.split()[1] | int),
-            'logs_emptied': (truncated.stdout_lines | default([])) | length
+            'logs_emptied': (truncated.stdout_lines | default([])) | length,
+            'images': (((pruned.stdout_lines | default([])) | select('match', '^THINKNXG_IMAGES ') | list | last | default('THINKNXG_IMAGES {}')) | regex_replace('^THINKNXG_IMAGES ', '') | from_json)
           } | to_json }}

@@ -557,7 +557,37 @@ def get_usage(server_name: str) -> dict:
 	}
 
 
-CLEANUP_OPTIONS = ("images", "build_cache", "logs", "journal", "apt")
+CLEANUP_OPTIONS = ("images", "old_images", "build_cache", "logs", "journal", "apt")
+OLD_IMAGE_DAYS = 7
+
+
+def protected_images() -> list[str]:
+	"""Image references something here still depends on: never removed by a cleanup.
+
+	Every site's image (current and previous custom builds), recent upgrades (so a rollback
+	has its image), imported sites and the default image of each version."""
+	refs: set[str] = set()
+
+	def add(*values):
+		refs.update(v.strip() for v in values if v and v.strip())
+
+	sites = frappe.get_all("thinkNXG Site", fields=["docker_image", "custom_image", "previous_custom_image"])
+	for s in sites:
+		add(s.docker_image)
+		for custom in (s.custom_image, s.previous_custom_image):
+			if custom:
+				add(frappe.db.get_value("Custom Image", custom, "image_tag"))
+	cutoff = frappe.utils.add_days(frappe.utils.nowdate(), -60)
+	for u in frappe.get_all(
+		"Site Upgrade", filters={"creation": [">", cutoff]}, fields=["from_image", "to_image"]
+	):
+		add(u.from_image, u.to_image)
+	for v in frappe.get_all("App Version", fields=["default_docker_image"]):
+		add(v.default_docker_image)
+	if frappe.get_meta("Imported Site").has_field("docker_image"):
+		for i in frappe.get_all("Imported Site", fields=["docker_image"]):
+			add(i.docker_image)
+	return sorted(refs)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -596,7 +626,11 @@ def run_cleanup(server_name: str, options: dict, user: str = "", **_ignored):
 		result = run_playbook(
 			server_name=server_name,
 			playbook_path="server_cleanup.yml",
-			extra_vars={o: bool(options.get(o)) for o in CLEANUP_OPTIONS},
+			extra_vars={
+				**{o: bool(options.get(o)) for o in CLEANUP_OPTIONS},
+				"protected_images": protected_images() if options.get("old_images") else [],
+				"old_images_days": OLD_IMAGE_DAYS,
+			},
 			timeout=60 * 14,
 		)
 		if result.get("status") != "success":

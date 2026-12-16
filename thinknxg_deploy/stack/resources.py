@@ -262,7 +262,7 @@ def recommend(
 				"level": "bad" if pct >= 90 else "warn",
 				"title": f"The disk is {pct}% full",
 				"detail": (
-					f"Docker can free about {_fmt_gb(reclaim)} (unused images and build cache) and container logs use {_fmt_gb(logs)}. "
+					f"Docker reports about {_fmt_gb(reclaim)} as unused (images older than a week and build cache are cleared; images a site or rollback needs are kept) and container logs use {_fmt_gb(logs)}. "
 					"A full disk makes databases and builds fail and slows everything down. Free space, and remove old backups if they are kept on this server."
 				),
 				"action": "cleanup",
@@ -273,7 +273,7 @@ def recommend(
 			{
 				"level": "info",
 				"title": "Space can be reclaimed",
-				"detail": f"Docker can free about {_fmt_gb(reclaim)} and container logs use {_fmt_gb(logs)}.",
+				"detail": f"Docker reports about {_fmt_gb(reclaim)} as unused (images older than a week and build cache are cleared; images a site or rollback needs are kept) and container logs use {_fmt_gb(logs)}.",
 				"action": "cleanup",
 			}
 		)

@@ -89,6 +89,7 @@
                 <h3 style="margin:8px 0 0;font-size:13px">Free up disk space</h3>
                 <p class="help" style="margin:0">Only unused or expendable data is removed. Running containers, volumes, databases, tagged images and backups are never touched.</p>
                 <label class="row"><input type="checkbox" data-clean="images" checked> Unused untagged Docker images</label>
+                <label class="row"><input type="checkbox" data-clean="old_images" checked> Unused Docker images older than 7 days <span class="help">(keeps any image used by a container, a site, a recent upgrade or a rollback)</span></label>
                 <label class="row"><input type="checkbox" data-clean="build_cache" checked> Docker build cache older than 3 days</label>
                 <label class="row"><input type="checkbox" data-clean="logs" checked> Empty container logs over 50 MB</label>
                 <label class="row"><input type="checkbox" data-clean="journal"> Cut the system journal to 7 days</label>
@@ -249,7 +250,7 @@
     async function pollClean(n) {
         var r = (await frappe_call(M + "get_cleanup", { server_name: SERVER })).message || {};
         var out = $("#c-out");
-        if (r.status === "Done") { out.textContent = "Freed " + mb(r.result.freed_bytes) + ". " + mb(r.result.free_after) + " free now."; $("#btn-clean").disabled = false; toast("Disk cleanup finished", { type: "success" }); }
+        if (r.status === "Done") { var im = r.result.images || {}; out.textContent = "Freed " + mb(r.result.freed_bytes) + ". " + mb(r.result.free_after) + " free now." + (im.removed ? " " + im.removed.length + " old images removed, " + (((im.skipped || {}).protected || 0) + ((im.skipped || {}).in_use || 0)) + " kept because they are in use or needed for rollback." : ""); $("#btn-clean").disabled = false; toast("Disk cleanup finished", { type: "success" }); }
         else if (r.status === "Failed") { out.textContent = r.error || "Cleanup failed."; $("#btn-clean").disabled = false; }
         else if (n > 300) { out.textContent = "Still running. Check again later."; $("#btn-clean").disabled = false; }
         else setTimeout(function () { pollClean(n + 1); }, 3000);
